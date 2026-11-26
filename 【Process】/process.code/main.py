@@ -76,32 +76,34 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         base_name = f_base
 
     # -------------------------------------------------------------
-    # 步驟二：Class 2 - FITS 天文定標、CLAHE 預處理與 50% 重疊網格切割 (更動 2)
+    # 步驟二：Class 2 - FITS 天文定標與 CLAHE 預處理底圖生成
     # -------------------------------------------------------------
     print("\n>>> [模組二] 啟動 SolarDiskCalibrator...")
     calibrator = SolarDiskCalibrator(
-        patch_size=patch_size,
-        stride=stride,
+        patch_size=32,
+        stride=16,
         clip_limit=clip_limit,
         tile_grid_size=(8, 8),
         disk_margin_ratio=disk_margin
     )
-    enhanced_img, blurred_img, geom, patches = calibrator.process(gray_img, meta_dict=meta_dict)
+    xc, yc, R, b0_deg = calibrator.calibrate_geometry(gray_img, meta_dict)
+    enhanced_img, blurred_img = calibrator.apply_clahe_enhancement(gray_img)
+    geom = (xc, yc, R, b0_deg)
 
     # -------------------------------------------------------------
-    # 步驟三：Class 3 - Sobel 梯度與自適應多尺度結構張量特徵求解 (更動 3)
+    # 步驟三：Class 3 - 直接分析 45x45 與 32x32 雙尺度結構張量特徵求解
     # -------------------------------------------------------------
-    print("\n>>> [模組三] 啟動 SolarStructureTensorAnalyzer (多尺度自適應求解)...")
+    print("\n>>> [模組三] 啟動 SolarStructureTensorAnalyzer (45x45 & 32x32 雙尺度獨立分析)...")
     analyzer = SolarStructureTensorAnalyzer(ksize=3)
-    results_arr = analyzer.analyze(
+    results_arr, results_dict = analyzer.analyze(
         blurred_img=blurred_img,
-        patches=patches,
         geom=geom,
         calibrator=calibrator,
         gray_img=gray_img,
         enhanced_img=enhanced_img,
-        min_coherence=coherence_min,
-        enable_refinement=enable_refinement
+        patch_sizes=[45, 32],
+        strides={45: 22, 32: 16},
+        min_coherence=coherence_min
     )
     
     # 執行風花圖分析 (輸出至 【Analyze】/analyze.export/direction_analysis)
@@ -116,7 +118,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     )
 
     # -------------------------------------------------------------
-    # 步驟四：Class 4 - 數據輸出、向量疊加渲染與可視化檢驗 (【Process】/process.export)
+    # 步驟四：Class 4 - 雙尺度數據輸出、走向疊加渲染與三圖比較 (【Process】/process.export)
     # -------------------------------------------------------------
     print("\n>>> [模組四] 啟動 SolarResultExporter...")
     exporter = SolarResultExporter(
@@ -125,7 +127,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     )
     outputs = exporter.process(
         enhanced_img=enhanced_img,
-        results_arr=results_arr,
+        results_input=results_dict,
         geom=geom,
         base_name=base_name,
         show_gui=show_gui
@@ -137,7 +139,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     print("\n>>> [模組五] 啟動專項統計分析 (【Analyze】/analyze.export)...")
     from run_all_results import run_all_post_analyses
     post_outputs = run_all_post_analyses(
-        csv_path=outputs["csv_path"],
+        csv_path=outputs["csv_32px_path"],
         export_dir=analyze_export_dir,
         show_gui=show_gui
     )
@@ -145,14 +147,13 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
 
     print("\n" + "=" * 70)
     print("  [完成] 全日面太陽分析與後處理統計管線運行成功！")
-    print(f"  有效特徵方格數: {len(results_arr)} 筆")
-    print(f"  .npy 數據檔案: {outputs['npy_path']}")
-    print(f"  .csv 特徵清單: {outputs['csv_path']}")
-    print(f"  走向疊加 (僅 32px): {outputs['overlay_32px_path']}")
-    print(f"  走向疊加 (僅 16px): {outputs['overlay_16px_path']}")
-    print(f"  走向疊加 (兩者合併): {outputs['overlay_combined_path']}")
-    print(f"  四面板對比檢驗圖: {outputs['comparison_path']}")
-    print(f"  後處理統計報告: {post_outputs['report_path']}")
+    print(f"  有效特徵總筆數: {len(results_arr)} 筆 (45px: {outputs['count_45']} 筆, 32px: {outputs['count_32']} 筆)")
+    print(f"  .csv 特徵清單 (45px): {outputs['csv_45px_path']}")
+    print(f"  .csv 特徵清單 (32px): {outputs['csv_32px_path']}")
+    print(f"  走向疊加 (僅 32px):   {outputs['overlay_32px_path']}")
+    print(f"  走向疊加 (僅 45px):   {outputs['overlay_45px_path']}")
+    print(f"  三圖比較對照圖:       {outputs['comparison_path']}")
+    print(f"  後處理統計報告:       {post_outputs['report_path']}")
     print("=" * 70)
 
     return outputs

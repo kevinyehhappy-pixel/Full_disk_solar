@@ -81,9 +81,11 @@ class HeliographicTopologyAnalyzer:
         # 計算無箭頭對稱切線向量分量 (長度正比於 C^0.4)
         scale_len = 2.8 * (coh_act ** 0.4)
         th_rad = np.deg2rad(th_act)
-        # 注意像平面 Y 軸朝下與緯度 Y 軸朝上之正負號對齊: dy_lat = -sin(th_rad)
-        u_vec = 0.5 * scale_len * np.cos(th_rad)
-        v_vec = -0.5 * scale_len * np.sin(th_rad)
+        # 走向角以正北方為 0°、順時針向東為 90°:
+        # u (經度/東西向, 往東為正) = sin(θ)
+        # v (緯度/南北向, 往北為正) = cos(θ)
+        u_vec = 0.5 * scale_len * np.sin(th_rad)
+        v_vec = 0.5 * scale_len * np.cos(th_rad)
 
         fig, axes = plt.subplots(2, 1, figsize=(14, 13), sharex=True)
 

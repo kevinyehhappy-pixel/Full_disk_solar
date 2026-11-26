@@ -56,19 +56,21 @@ class HemisphericAsymmetryAnalyzer:
         c2 = float(np.sum(weights * np.cos(rad_2th)) / np.sum(weights))
         s2 = float(np.sum(weights * np.sin(rad_2th)) / np.sum(weights))
         th_avg = (0.5 * np.rad2deg(np.arctan2(s2, c2))) % 180.0
-        alpha = th_avg if th_avg <= 90.0 else th_avg - 180.0
+        # 赤道相對傾角 α (正北為 0°，赤道東西向為 90°，α = θ - 90°)
+        alpha = th_avg - 90.0
         r_len = float(np.sqrt(c2**2 + s2**2))
         return float(th_avg), float(alpha), r_len
 
     def run_analysis(self) -> dict:
         """依邏輯圖執行南北半球切分、不對稱指數、手徵性檢驗與鏡像緯度帶配對"""
         intensities = self.data[:, 4]
-        orientations = self.data[:, 5]
+        # 優先使用球面真實方位角 (col 9)，兩者皆已對齊為正北 0°、東向 90°
+        orientations = self.data[:, 9] if self.data.shape[1] >= 10 else self.data[:, 5]
         coherences = self.data[:, 6]
         lats = self.data[:, 7]
 
-        # 個別方格赤道相對傾角 α ∈ [-90°, +90°)
-        tilts = np.where(orientations <= 90.0, orientations, orientations - 180.0)
+        # 個別方格赤道相對傾角 α ∈ [-90°, +90°) (正北為 0°，赤道東西向為 90°)
+        tilts = orientations - 90.0
 
         # 步驟 2 & 3：切分北半球 (φ > 0) 與南半球 (φ < 0) 並篩選顯著結構
         north_all = lats > 0.0

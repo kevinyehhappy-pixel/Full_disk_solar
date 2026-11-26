@@ -228,6 +228,12 @@ class SolarSunPyIngestor:
         except Exception:
             radius_px = float(meta.get("RSUN_OBS", meta.get("R_SUN", 0.0)))
 
+        # 提取觀測者日面緯度 B0 角 (度，用於日面真實幾何傾角與南北對稱性校正)
+        try:
+            b0_deg = float(self.best_map.observer_coordinate.lat.to_value(u.deg))
+        except Exception:
+            b0_deg = float(meta.get("B0HG", meta.get("HGLT_OBS", meta.get("CRLT_OBS", 0.0))))
+
         meta_dict = {
             "fits_path": self.best_fits_path,
             "sunpy_map": self.best_map,
@@ -240,6 +246,7 @@ class SolarSunPyIngestor:
             "crpix1": crpix1,
             "crpix2": crpix2,
             "rsun_px": radius_px,
+            "b0_deg": b0_deg,
             "cdelt1": float(meta.get("CDELT1", 1.0)),
             "cdelt2": float(meta.get("CDELT2", 1.0))
         }
