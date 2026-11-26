@@ -51,9 +51,10 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     print("  全日面太陽 H-alpha 紋理與走向分析管線 (Solar Whole-Disk Pipeline)")
     print("=" * 70)
 
-    # 規範目錄路徑
+    # 規範目錄路徑 (依日期建立專屬資料夾，使 process.data 與 process.image 井然有序)
+    date_tag = start_time[:10].replace("-", "")
     if export_dir is None:
-        export_dir = os.path.join(_PROJECT_ROOT, "【Process】", "process.export")
+        export_dir = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", date_tag)
     analyze_export_dir = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export")
 
     # -------------------------------------------------------------
@@ -163,23 +164,45 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="全日面太陽 H-alpha 紋理與走向分析管線")
     parser.add_argument("--start", type=str, default="2024-05-10 12:00:00", help="搜尋起點時間 (UTC)")
     parser.add_argument("--end", type=str, default="2024-05-10 12:15:00", help="搜尋終點時間 (UTC)")
+    parser.add_argument("--dates", nargs="+", type=str, default=None, help="批次執行指定日期清單 (例如 2024-10-03 2025-11-04 2025-05-14)")
     parser.add_argument("--instrument", type=str, default="GONG", help="儀器名稱 (預設 GONG)")
     parser.add_argument("--patch-size", type=int, default=32, help="基礎方格邊長 (預設 32)")
     parser.add_argument("--stride", type=int, default=16, help="空間滑動步長 (預設 16, 達成 50% 重疊)")
     parser.add_argument("--coherence-min", type=float, default=0.025, help="同調度篩選門檻 (預設 0.025)")
-    parser.add_argument("--export-dir", type=str, default=None, help="Process 輸出目錄 (預設 【Process】/process.export)")
+    parser.add_argument("--export-dir", type=str, default=None, help="Process 輸出目錄 (預設 【Process】/process.export/{YYYYMMDD})")
     parser.add_argument("--no-refinement", action="store_true", help="不啟用 16px 自適應細分重算")
     parser.add_argument("--no-gui", action="store_true", help="不開啟互動圖形視窗 (純背景執行)")
 
     args = parser.parse_args()
-    run_pipeline(
-        start_time=args.start,
-        end_time=args.end,
-        instrument=args.instrument,
-        patch_size=args.patch_size,
-        stride=args.stride,
-        coherence_min=args.coherence_min,
-        export_dir=args.export_dir,
-        enable_refinement=not args.no_refinement,
-        show_gui=not args.no_gui
-    )
+
+    if args.dates:
+        for d in args.dates:
+            # 支援 YYYYMMDD 或 YYYY-MM-DD
+            d_clean = d.replace("-", "")
+            d_formatted = f"{d_clean[:4]}-{d_clean[4:6]}-{d_clean[6:8]}"
+            st = f"{d_formatted} 12:00:00"
+            et = f"{d_formatted} 12:15:00"
+            print(f"\n{'='*70}\n[批次執行] 開始處理日期: {d_formatted} (時間區間: {st} ~ {et})\n{'='*70}")
+            run_pipeline(
+                start_time=st,
+                end_time=et,
+                instrument=args.instrument,
+                patch_size=args.patch_size,
+                stride=args.stride,
+                coherence_min=args.coherence_min,
+                export_dir=args.export_dir,
+                enable_refinement=not args.no_refinement,
+                show_gui=not args.no_gui
+            )
+    else:
+        run_pipeline(
+            start_time=args.start,
+            end_time=args.end,
+            instrument=args.instrument,
+            patch_size=args.patch_size,
+            stride=args.stride,
+            coherence_min=args.coherence_min,
+            export_dir=args.export_dir,
+            enable_refinement=not args.no_refinement,
+            show_gui=not args.no_gui
+        )
