@@ -90,17 +90,69 @@ class SolarResultExporter:
         print(f"               • 32x32 CSV (長度 32, 9種數據): {csv_32} ({len(arr_32)} 筆)")
         return paths
 
+    def _draw_info_box(self, overlay: np.ndarray, patch_size: int,
+                       rendered_count: int, R: float,
+                       b0_deg: Optional[float] = None) -> np.ndarray:
+        """
+        在太陽盤面疊加圖左上角繪製分析基本資訊框 (對齊 test 資料夾視覺規範)
+        """
+        phys_km = int(round(patch_size * (695700.0 / R))) if R > 0 else 0
+        lines = [
+            (f"Scale: {patch_size}x{patch_size} px (~{phys_km:,} km)", 0.90, 2, (255, 255, 255)),
+            (f"Valid Vectors (C >= {self.coherence_min_display:.3f}): {rendered_count:,}", 0.72, 2, (0, 255, 255)),
+            ("Color: HSV Tangent Orientation [0, 180 deg)", 0.68, 1, (210, 210, 210)),
+            (f"Solar Limb: R = {R:.1f} px (Green Circle)", 0.68, 1, (0, 255, 0)),
+        ]
+        if b0_deg is not None:
+            lines.append((f"Disk Center B0: {b0_deg:+.2f} deg", 0.68, 1, (255, 220, 100)))
+
+        font = cv2.FONT_HERSHEY_SIMPLEX
+        pad_x, pad_y, line_gap = 18, 18, 14
+
+        max_w = 0
+        total_h = 0
+        metrics = []
+        for text, scale, thick, color in lines:
+            (tw, th), baseline = cv2.getTextSize(text, font, scale, thick)
+            max_w = max(max_w, tw)
+            metrics.append((text, scale, thick, color, th, baseline))
+            total_h += th + line_gap
+
+        total_h -= line_gap
+        x1, y1 = 24, 24
+        x2 = min(overlay.shape[1] - 1, x1 + max_w + 2 * pad_x)
+        y2 = min(overlay.shape[0] - 1, y1 + total_h + 2 * pad_y)
+
+        # 半透明深色底框與淺灰邊框
+        roi = overlay[y1:y2, x1:x2]
+        bg = np.full_like(roi, (18, 18, 18))
+        overlay[y1:y2, x1:x2] = cv2.addWeighted(bg, 0.82, roi, 0.18, 0)
+        cv2.rectangle(overlay, (x1, y1), (x2, y2), (180, 180, 180), 2)
+
+        curr_y = y1 + pad_y
+        for text, scale, thick, color, th, _ in metrics:
+            curr_y += th
+            cv2.putText(overlay, text, (x1 + pad_x, curr_y), font, scale, color, thick, cv2.LINE_AA)
+            curr_y += line_gap
+
+        return overlay
+
     def _draw_overlay(self, enhanced_img: np.ndarray, subset_arr: np.ndarray,
-                      geom: Tuple[float, float, float]) -> Tuple[np.ndarray, int]:
+                      geom: Tuple[float, ...], patch_size: Optional[int] = None) -> Tuple[np.ndarray, int]:
         """
         通用底圖向量繪製輔助函式
         """
         xc, yc, R = geom[:3]
+        b0_deg = float(geom[3]) if len(geom) >= 4 else None
         overlay = cv2.cvtColor(enhanced_img, cv2.COLOR_GRAY2BGR)
         rendered_count = 0
 
+        if patch_size is None:
+            patch_size = int(round(subset_arr[0, 3])) if len(subset_arr) > 0 else 32
+
         if len(subset_arr) == 0:
             cv2.circle(overlay, (int(np.round(xc)), int(np.round(yc))), int(np.round(R)), (0, 255, 0), 2)
+            overlay = self._draw_info_box(overlay, patch_size, 0, R, b0_deg=b0_deg)
             return overlay, 0
 
         for row in subset_arr:
@@ -136,6 +188,8 @@ class SolarResultExporter:
 
         # 繪製定標日輪擬合輪廓圓 (綠色圓圈)
         cv2.circle(overlay, (int(np.round(xc)), int(np.round(yc))), int(np.round(R)), (0, 255, 0), 2)
+        # 繪製左上角分析基本資訊框
+        overlay = self._draw_info_box(overlay, patch_size, rendered_count, R, b0_deg=b0_deg)
         return overlay, rendered_count
 
     @staticmethod
@@ -169,12 +223,12 @@ class SolarResultExporter:
             subset_32 = results_arr[np.isclose(psize_col, 32.0)] if len(results_arr) > 0 else np.empty((0, 10))
 
         # 1. 繪製僅有 32x32 方格之疊加圖
-        overlay_32, count_32 = self._draw_overlay(enhanced_img, subset_32, geom)
+        overlay_32, count_32 = self._draw_overlay(enhanced_img, subset_32, geom, patch_size=32)
         path_32 = os.path.join(self.image_export_dir, f"{base_name}_overlay_32px.png")
         self._imwrite_unicode(path_32, overlay_32)
 
         # 2. 繪製僅有 45x45 方格之疊加圖
-        overlay_45, count_45 = self._draw_overlay(enhanced_img, subset_45, geom)
+        overlay_45, count_45 = self._draw_overlay(enhanced_img, subset_45, geom, patch_size=45)
         path_45 = os.path.join(self.image_export_dir, f"{base_name}_overlay_45px.png")
         self._imwrite_unicode(path_45, overlay_45)
 
