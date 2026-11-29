@@ -1,4 +1,5 @@
 """
+<<<<<<< HEAD
 Result/analysis1_lat_orientation.py
 專項分析一：緯度對方向與數量密度分析 (Latitude vs. Orientation & Active Density)
 嚴格遵循邏輯流程圖步驟：
@@ -268,3 +269,16 @@ if __name__ == "__main__":
     res = analyzer.run_analysis()
     analyzer.export_csv(res)
     analyzer.plot_results(res, show_gui=False)
+=======
+analysis1_lat_orientation.py
+向後相容橋接：原『緯度對方向分析』已由 LatitudeDirectionAnalyzer (分緯度帶球面方位角走向風花圖分析) 平替。
+"""
+
+from __future__ import annotations
+from analysis1_direction import LatitudeDirectionAnalyzer
+
+# 提供別名以維持歷史相容性
+LatitudeOrientationAnalyzer = LatitudeDirectionAnalyzer
+
+__all__ = ["LatitudeDirectionAnalyzer", "LatitudeOrientationAnalyzer"]
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7

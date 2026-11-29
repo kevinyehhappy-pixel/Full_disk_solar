@@ -12,7 +12,10 @@ fits_cache/
 *.fits.fz
 
 # Python cache & bytecode
+<<<<<<< HEAD
 .venv/
+=======
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 __pycache__/
 *.py[cod]
 *$py.class

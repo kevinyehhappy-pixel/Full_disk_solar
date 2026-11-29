@@ -20,10 +20,19 @@ _DEFAULT_PROCESS_DATA = os.path.join(_PROJECT_ROOT, "【Process】", "process.ex
 _DEFAULT_ANALYZE_EXPORT = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export")
 
 sys.path.insert(0, _CURRENT_DIR)
+<<<<<<< HEAD
 from analysis1_lat_orientation import LatitudeOrientationAnalyzer
 from analysis2_lat_intensity import LatitudeIntensityAnalyzer
 from analysis3_hemispheric_asymmetry import HemisphericAsymmetryAnalyzer
 from analysis4_2d_topology import HeliographicTopologyAnalyzer
+=======
+from analysis1_direction import LatitudeDirectionAnalyzer
+LatitudeOrientationAnalyzer = LatitudeDirectionAnalyzer  # 向後相容別名
+from analysis2_lat_intensity import LatitudeIntensityAnalyzer
+from analysis3_hemispheric_asymmetry import HemisphericAsymmetryAnalyzer
+from analysis4_2d_topology import HeliographicTopologyAnalyzer
+from analysis5_3d_scatter import Latitude3DScatterAnalyzer
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 
 plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicode MS", "DejaVu Sans"]
 plt.rcParams["axes.unicode_minus"] = False
@@ -89,6 +98,7 @@ def generate_all_analysis_logic_diagrams(instruction_dir: Optional[str] = None,
     os.makedirs(instruction_dir, exist_ok=True)
     os.makedirs(image_dir, exist_ok=True)
 
+<<<<<<< HEAD
     # 1. 緯度對方向邏輯圖
     steps_1 = [
         {"name": "1. 讀取 CSV 特徵欄位", "desc": "載入日面緯度 solar_lat (φ)、走向角 orientation_deg (θ)、同調度 coherence (C)", "color": "#E6FFFA", "border": "#319795", "shape": "round"},
@@ -101,6 +111,22 @@ def generate_all_analysis_logic_diagrams(instruction_dir: Optional[str] = None,
     ]
     draw_logic_png("專項分析一：緯度對方向與集中度分析邏輯流程圖", steps_1, [
         os.path.join(instruction_dir, "logic_1_lat_orientation.png"),
+=======
+    # 1. 緯度對方向 (風花圖 / Direction Analysis) 邏輯圖
+    steps_1 = [
+        {"name": "1. 讀取 CSV 特徵欄位", "desc": "載入日面緯度 solar_lat (φ)、球面方位角 surface_azimuth_deg (θ)、同調度 coherence (C)", "color": "#E6FFFA", "border": "#319795", "shape": "round"},
+        {"name": "2. 有效角度與日肢畸變過濾", "desc": "排除邊緣投影不可逆之非數值點，保留有效局部球面方位角 θ ∈ [0°, 180°)", "color": "#EBF8FF", "border": "#3182CE"},
+        {"name": "3. 同調度門檻過濾 (C >= 0.10)", "desc": "剔除低同調度各向同性噪訊，萃取清晰顯著之色球纖維走向結構", "color": "#FEFCBF", "border": "#D69E2E"},
+        {"name": "4. 分緯度帶空間切割 (Latitude Bands)", "desc": "以 10° 步長切分緯度區間 (如 -90°~-80°, ..., +80°~+90°)", "color": "#EBF8FF", "border": "#3182CE"},
+        {"name": "5. 方位角分箱與加權頻次統計", "desc": "以 10° 角度區間統計方格頻次，並以同調度 C 加權計算能量分佈", "color": "#FEEBC8", "border": "#DD6B20"},
+        {"name": "6. 軸向對稱鏡像擴展 (Axial Mirroring)", "desc": "依色球纖維軸向無方向對稱性，將 [0°, 180°) 數據鏡像展開至 [0°, 360°)", "color": "#FEEBC8", "border": "#DD6B20"},
+        {"name": "7. 輸出多緯度極座標風花圖與統計表", "desc": "導出 CSV 分箱統計表、TXT 摘要與多面板極座標風花圖 (Wind Rose)", "color": "#C6F6D5", "border": "#38A169", "shape": "round"}
+    ]
+    draw_logic_png("專項分析一：分緯度帶球面方位角走向與風花圖分析邏輯流程圖", steps_1, [
+        os.path.join(instruction_dir, "logic_1_direction.png"),
+        os.path.join(instruction_dir, "logic_1_lat_orientation.png"),
+        os.path.join(image_dir, "logic_1_direction.png"),
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
         os.path.join(image_dir, "logic_1_lat_orientation.png")
     ])
 
@@ -167,8 +193,13 @@ def run_all_post_analyses(csv_path: Optional[str] = None,
     generate_all_analysis_logic_diagrams(image_dir=image_dir)
     print(f"[邏輯圖] 已生成分析邏輯流程圖 PNG 至: {image_dir}")
 
+<<<<<<< HEAD
     # 2. 執行專項分析一：緯度對方向與數量密度
     ana1 = LatitudeOrientationAnalyzer(csv_path, result_dir=data_dir, image_dir=image_dir)
+=======
+    # 2. 執行專項分析一：分緯度帶球面方位角走向分析 (Direction Analysis / 風花圖)
+    ana1 = LatitudeDirectionAnalyzer(csv_path, result_dir=data_dir, image_dir=image_dir)
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
     res1 = ana1.run_analysis()
     csv1 = ana1.export_csv(res1)
     img1 = ana1.plot_results(res1, show_gui=show_gui)
@@ -189,11 +220,22 @@ def run_all_post_analyses(csv_path: Optional[str] = None,
     ana4 = HeliographicTopologyAnalyzer(csv_path, result_dir=data_dir, image_dir=image_dir)
     img4 = ana4.plot_topology_map(show_gui=show_gui)
 
+<<<<<<< HEAD
     # 6. 撰寫結構化分析總結報告至 analyze.export/analyze.data/
+=======
+    # 6. 執行專項分析五：32x32 方格三維空間特徵散佈圖 (Plotly HTML + Matplotlib PNG)
+    ana5 = Latitude3DScatterAnalyzer(csv_path, result_dir=data_dir, image_dir=image_dir)
+    res5 = ana5.run_analysis()
+    html5 = ana5.export_plotly_html(res5)
+    img5 = ana5.plot_matplotlib(res5, show_gui=show_gui)
+
+    # 7. 撰寫結構化分析總結報告至 analyze.export/analyze.data/
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
     base_name = ana1.base_name
     report_path = os.path.join(data_dir, f"{base_name}_analysis_report.md")
     with open(report_path, "w", encoding="utf-8") as f:
         f.write(f"# 全日面太陽 H-alpha 特徵數據後處理分析報告 ({base_name})\n\n")
+<<<<<<< HEAD
         f.write("## 一、 專項分析一：緯度對方向與活躍密度分析結果\n")
         f.write(f"- **總取樣方格數**：`{int(np.sum(res1['total_counts']))}` 筆\n")
         f.write(f"- **顯著紋理方格數 ($C \\ge 0.025$)**：`{int(np.sum(res1['active_counts']))}` 筆 "
@@ -205,6 +247,16 @@ def run_all_post_analyses(csv_path: Optional[str] = None,
         f.write(f"- **最高方向集中度緯度帶**：中心緯度 `{res1['bin_centers'][max_R_idx]:+.1f}°` "
                 f"($R_\\theta = {res1['resultant_R'][max_R_idx]:.3f}$，主導走向角 `$\\bar{{\\theta}} = {res1['mean_theta'][max_R_idx]:.1f}^\\circ$`，"
                 f"赤道傾角 `$\\alpha = {res1['equator_tilt'][max_R_idx]:+.1f}^\\circ$`)\n\n")
+=======
+        f.write("## 一、 專項分析一：分緯度帶球面方位角走向分析結果 (Direction / 風花圖)\n")
+        f.write(f"- **總取樣方格數**：`{res1['total_blocks']}` 筆\n")
+        f.write(f"- **有效球面方位角方格數**：`{res1['angle_valid_blocks']}` 筆\n")
+        f.write(f"- **通過同調度篩選方格數 ($C \\ge {ana1.coherence_min}$)**：`{res1['accepted_blocks']}` 筆 "
+                f"(佔比：`{res1['accepted_ratio']*100:.2f}%`)\n")
+        f.write(f"- **緯度區間寬度**：`{res1['latitude_bin_width']}°`，**方位角分箱寬度**：`{res1['bin_width']}°`\n")
+        f.write(f"- **風花圖成果影像**：已保存至 `analyze.image/{base_name}_1_direction_by_latitude.png`\n")
+        f.write(f"- **數值分箱統計表**：已保存至 `analyze.data/{base_name}_1_direction_by_latitude.csv`\n\n")
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 
         f.write("## 二、 專項分析二：緯度對亮度與相空間結構分流結果\n")
         f.write(f"- **全盤基準中位數亮度 ($I_{{\\text{{med}}}}$)**：`{res2['I_med_global']:.2f}` (標準差 $\\sigma_I = {res2['sigma_I_global']:.2f}$)\n")
@@ -224,13 +276,30 @@ def run_all_post_analyses(csv_path: Optional[str] = None,
         f.write(f"- **北半球倍角加權主導走向角**：`$\\bar{{\\theta}}_N = {res3['mean_th_N']:.2f}^\\circ$` "
                 f"(赤道傾角 `$\\bar{{\\alpha}}_N = {res3['mean_alpha_N']:+.2f}^\\circ$`，正傾角佔比 `{res3['pos_ratio_N']*100:.1f}%`)\n")
         f.write(f"- **南半球倍角加權主導走向角**：`$\\bar{{\\theta}}_S = {res3['mean_th_S']:.2f}^\\circ$` "
+<<<<<<< HEAD
                 f"(赤道傾角 `$\\bar{{\\alpha}}_S = {res3['mean_alpha_S']:+.2f}^\\circ$`，正傾角佔比 `{res3['pos_ratio_S']*100:.1f}%`)\n")
+=======
+                f"(赤道傾角 `$\\bar{{\\alpha}}_S = {res3['mean_alpha_S']:+.2f}^\\circ$`，正傾角佔比 `{res3['pos_ratio_S']*100:.1f}%`)\n\n")
+
+        f.write("## 四、 專項分析五：32×32 方格三維空間特徵散佈分析 (Coherence × Orientation × Intensity)\n")
+        f.write(f"- **有效 32×32 方格數**：`{res5['valid_32px']}` 筆\n")
+        for g in res5["groups"]:
+            f.write(f"- **緯度區間 `{g['label']}`**：`{g['count']}` 筆 "
+                    f"(平均 Coherence: `{g['mean_coherence']:.4f}`, 平均亮度: `{g['mean_intensity']:.2f}`)\n")
+        f.write(f"- **互動式 3D 散佈圖 (HTML)**：`analyze.data/{base_name}_5_3d_scatter.html`\n")
+        f.write(f"- **靜態 3D 散佈圖 (PNG)**：`analyze.image/{base_name}_5_3d_scatter.png`\n")
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 
     print(f"[總結報告] 已儲存至: {report_path}")
     print("=" * 72)
     return {
         "csv_files": [csv1, csv2, csv3],
+<<<<<<< HEAD
         "image_files": [img1, img2, img3, img4],
+=======
+        "html_files": [html5],
+        "image_files": [img1, img2, img3, img4, img5],
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
         "report_path": report_path
     }
 

@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 """Export axial direction wind roses for Full_disk_solar Class 3 results.
 
 Expected Class 3 columns (N x 10):
@@ -218,3 +219,15 @@ def export_direction_histogram(
         "latitude_bin_width": latitude_width,
     }
 
+=======
+"""
+direction_histogram.py
+風花圖分析模組 (已與 analysis1_direction 整合對齊)
+提供 export_direction_histogram 與 LatitudeDirectionAnalyzer。
+"""
+
+from __future__ import annotations
+from analysis1_direction import LatitudeDirectionAnalyzer, export_direction_histogram
+
+__all__ = ["LatitudeDirectionAnalyzer", "export_direction_histogram"]
+>>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
