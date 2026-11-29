@@ -1,0 +1,7 @@
+Coherence 門檻: 0.025
+緯度分箱寬度: 5°
+經度分箱寬度: 10°
+非重疊空間區塊大小: 32 px
+方向統計使用 surface_azimuth，軸向角以雙倍角法計算；方向權重為方格面積 × coherence。
+n_unique_blocks 每個非重疊區塊保留 coherence 最高的方格；representative_area_km2 為代表方格面積總和，非精確的像素聯集面積。
+equator_tilt_deg：相對局部東西向（方位角 90°）的軸向傾角；正值為方位角增加方向。
