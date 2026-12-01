@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 from typing import Callable, Dict, List, Optional, Set, Tuple
 
@@ -17,7 +18,8 @@ from image_coordinate_picker import (
 
 
 _WINDOW_TITLE = "Solar image range picker"
-_GRID_CELL_SIZE = 32
+GRID_CELL_SIZE = 32
+_GRID_CELL_SIZE = GRID_CELL_SIZE
 _GRID_LINE_ALPHA = 0.18
 REGION_CATEGORIES = ("filament", "sunspot", "active-region")
 
@@ -30,6 +32,10 @@ RegionClassificationCallback = Callable[
 
 class RegionClassificationCancelled(Exception):
     """Raised when the user cancels region classification."""
+
+
+class ImageRangeSelectionCancelled(Exception):
+    """Raised when the user cancels image range selection."""
 
 
 def _is_fits_path(image_path: str) -> bool:
@@ -80,6 +86,144 @@ def _cell_to_range(
         y1,
         min(x1 + cell_size - 1, image_width - 1),
         min(y1 + cell_size - 1, image_height - 1),
+    )
+
+
+def _normalize_display_image(display_image: np.ndarray) -> np.ndarray:
+    if display_image.dtype != np.uint8:
+        raise ValueError("選取器顯示影像必須是 uint8 格式。")
+    if display_image.ndim == 2:
+        return cv2.cvtColor(display_image, cv2.COLOR_GRAY2BGR)
+    if display_image.ndim == 3 and display_image.shape[2] == 1:
+        return cv2.cvtColor(display_image[:, :, 0], cv2.COLOR_GRAY2BGR)
+    if display_image.ndim == 3 and display_image.shape[2] == 3:
+        return display_image
+    raise ValueError("選取器顯示影像必須是灰階或三通道 BGR 影像。")
+
+
+def _estimate_solar_disk_geometry(
+    image: np.ndarray,
+) -> Tuple[float, float, float]:
+    """Estimate disk geometry with class2's morphology-based fallback."""
+    if image.ndim == 2:
+        gray_image = image
+    elif image.ndim == 3 and image.shape[2] == 3:
+        gray_image = cv2.cvtColor(image, cv2.COLOR_BGR2GRAY)
+    else:
+        raise ValueError("日面幾何估算需要灰階或三通道 BGR 影像。")
+
+    image_height, image_width = gray_image.shape
+    fit_image = gray_image.copy()
+    fit_image[int(image_height * 0.85) :, int(image_width * 0.8) :] = 0
+    _, threshold = cv2.threshold(fit_image, 30, 255, cv2.THRESH_BINARY)
+    kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (7, 7))
+    threshold = cv2.morphologyEx(threshold, cv2.MORPH_OPEN, kernel)
+    threshold = cv2.morphologyEx(threshold, cv2.MORPH_CLOSE, kernel)
+    contours, _ = cv2.findContours(
+        threshold,
+        cv2.RETR_EXTERNAL,
+        cv2.CHAIN_APPROX_NONE,
+    )
+    if not contours:
+        raise ValueError("無法估計日面中心與半徑，不能限制選取範圍至 0.92R。")
+
+    moments = cv2.moments(max(contours, key=cv2.contourArea))
+    if moments["m00"] <= 0:
+        raise ValueError("日面輪廓面積無效，不能限制選取範圍至 0.92R。")
+    center_x = float(moments["m10"] / moments["m00"])
+    center_y = float(moments["m01"] / moments["m00"])
+    radius = float(math.sqrt(moments["m00"] / math.pi))
+    if not (
+        0 <= center_x < image_width
+        and 0 <= center_y < image_height
+        and 0.25 * min(image.shape[:2]) < radius < 0.55 * min(image.shape[:2])
+    ):
+        raise ValueError(
+            "估算的日面中心或半徑不合理，不能限制選取範圍至 0.92R。"
+        )
+    return center_x, center_y, radius
+
+
+def _allowed_cells_for_selection(
+    image: np.ndarray,
+    max_radius_ratio: Optional[float],
+    inset_pixels: float,
+) -> Tuple[
+    Optional[Set[Tuple[int, int]]],
+    Optional[Tuple[float, float, float]],
+    Optional[float],
+]:
+    if not np.isfinite(inset_pixels) or inset_pixels < 0:
+        raise ValueError("inset_pixels 必須是大於或等於 0 的有限數值。")
+    if max_radius_ratio is None:
+        return None, None, None
+    if (
+        not np.isfinite(max_radius_ratio)
+        or not 0.0 < max_radius_ratio <= 1.0
+    ):
+        raise ValueError("max_radius_ratio 必須大於 0 且不超過 1。")
+
+    image_height, image_width = image.shape[:2]
+    disk_geometry = _estimate_solar_disk_geometry(image)
+    center_x, center_y, radius = disk_geometry
+    selection_radius = max_radius_ratio * radius - inset_pixels
+    if selection_radius <= 0:
+        raise ValueError("0.92R 內縮後沒有可選取範圍。")
+
+    allowed_cells = set()
+    for row in range(
+        (image_height + _GRID_CELL_SIZE - 1) // _GRID_CELL_SIZE
+    ):
+        for column in range(
+            (image_width + _GRID_CELL_SIZE - 1) // _GRID_CELL_SIZE
+        ):
+            x1, y1, x2, y2 = _cell_to_range(
+                (column, row),
+                _GRID_CELL_SIZE,
+                image_width,
+                image_height,
+            )
+            cell_center_x = (x1 + x2 + 1) / 2.0
+            cell_center_y = (y1 + y2 + 1) / 2.0
+            if (
+                math.hypot(
+                    cell_center_x - center_x,
+                    cell_center_y - center_y,
+                )
+                <= selection_radius
+            ):
+                allowed_cells.add((column, row))
+    if not allowed_cells:
+        raise ValueError("0.92R 內縮後沒有可選取的方格。")
+    return allowed_cells, disk_geometry, selection_radius
+
+
+def get_selectable_image_ranges(
+    display_image: np.ndarray,
+    max_radius_ratio: float,
+    inset_pixels: float = 0.0,
+) -> List[ImageRange]:
+    """Return all grid cells the picker would allow for this image."""
+    image = _normalize_display_image(display_image)
+    image_height, image_width = image.shape[:2]
+    allowed_cells, _, _ = _allowed_cells_for_selection(
+        image,
+        max_radius_ratio,
+        inset_pixels,
+    )
+    if allowed_cells is None:
+        raise ValueError("max_radius_ratio is required to determine selectable cells.")
+    return sorted(
+        (
+            _cell_to_range(
+                cell,
+                _GRID_CELL_SIZE,
+                image_width,
+                image_height,
+            )
+            for cell in allowed_cells
+        ),
+        key=lambda region: (region[1], region[0]),
     )
 
 
@@ -345,6 +489,8 @@ def pick_image_ranges(
     image_path: Optional[str] = None,
     initial_ranges: Optional[List[ImageRange]] = None,
     on_region_classification: Optional[RegionClassificationCallback] = None,
+    max_radius_ratio: Optional[float] = None,
+    inset_pixels: float = 0.0,
 ) -> List[ImageRange]:
     """Toggle grid cells and return their inclusive image-coordinate bounds."""
     path = os.path.abspath(image_path or find_default_image())
@@ -354,6 +500,8 @@ def pick_image_ranges(
         path,
         initial_ranges,
         on_region_classification=on_region_classification,
+        max_radius_ratio=max_radius_ratio,
+        inset_pixels=inset_pixels,
     )
 
 
@@ -362,20 +510,16 @@ def pick_array_ranges(
     display_name: str = "Image",
     initial_ranges: Optional[List[ImageRange]] = None,
     on_region_classification: Optional[RegionClassificationCallback] = None,
+    max_radius_ratio: Optional[float] = None,
+    inset_pixels: float = 0.0,
 ) -> List[ImageRange]:
     """Toggle grid cells on a display-ready BGR image array."""
     path = display_name
-    if display_image.dtype != np.uint8:
-        raise ValueError("選取器顯示影像必須是 uint8 格式。")
-    if display_image.ndim == 2:
-        display_image = cv2.cvtColor(display_image, cv2.COLOR_GRAY2BGR)
-    elif display_image.ndim == 3 and display_image.shape[2] == 1:
-        display_image = cv2.cvtColor(display_image[:, :, 0], cv2.COLOR_GRAY2BGR)
-    elif display_image.ndim != 3 or display_image.shape[2] != 3:
-        raise ValueError("選取器顯示影像必須是灰階或三通道 BGR 影像。")
-
-    image = display_image
+    image = _normalize_display_image(display_image)
     image_height, image_width = image.shape[:2]
+    allowed_cells, disk_geometry, selection_radius = (
+        _allowed_cells_for_selection(image, max_radius_ratio, inset_pixels)
+    )
 
     max_width, max_height = 1400, 900
     scale = min(1.0, max_width / image_width, max_height / image_height)
@@ -394,6 +538,13 @@ def pick_array_ranges(
     initial_ranges = list(initial_ranges or [])
     _validate_ranges(initial_ranges, image_width, image_height)
     selected_cells = _range_to_cells(initial_ranges, _GRID_CELL_SIZE)
+    if allowed_cells is not None:
+        excluded_count = len(selected_cells.difference(allowed_cells))
+        selected_cells.intersection_update(allowed_cells)
+        if excluded_count:
+            print(
+                f"已忽略 {excluded_count} 個 0.92R 範圍外的既有選取方格。"
+            )
     drag_start_cell: Optional[Tuple[int, int]] = None
     drag_end_cell: Optional[Tuple[int, int]] = None
 
@@ -415,11 +566,36 @@ def pick_array_ranges(
         )
         return (display_x1, display_y1), (display_x2, display_y2)
 
+    selection_background = display_image.copy()
+    if allowed_cells is not None:
+        restricted_overlay = selection_background.copy()
+        for row in range((image_height + _GRID_CELL_SIZE - 1) // _GRID_CELL_SIZE):
+            for column in range(
+                (image_width + _GRID_CELL_SIZE - 1) // _GRID_CELL_SIZE
+            ):
+                if (column, row) in allowed_cells:
+                    continue
+                start, end = cell_display_bounds((column, row))
+                cv2.rectangle(
+                    restricted_overlay,
+                    start,
+                    end,
+                    (0, 0, 0),
+                    -1,
+                )
+        selection_background = cv2.addWeighted(
+            restricted_overlay,
+            0.45,
+            selection_background,
+            0.55,
+            0,
+        )
+
     def render_selection(
         preview_cells: Optional[Set[Tuple[int, int]]] = None,
         active_cells: Optional[Set[Tuple[int, int]]] = None,
     ) -> np.ndarray:
-        overlay = display_image.copy()
+        overlay = selection_background.copy()
         for cell in selected_cells:
             start, end = cell_display_bounds(cell)
             cv2.rectangle(overlay, start, end, (0, 255, 0), -1)
@@ -427,7 +603,7 @@ def pick_array_ranges(
             for cell in preview_cells.difference(selected_cells):
                 start, end = cell_display_bounds(cell)
                 cv2.rectangle(overlay, start, end, (0, 255, 255), -1)
-        preview = cv2.addWeighted(overlay, 0.24, display_image, 0.76, 0)
+        preview = cv2.addWeighted(overlay, 0.24, selection_background, 0.76, 0)
 
         grid_overlay = preview.copy()
         for x in range(0, image_width, _GRID_CELL_SIZE):
@@ -457,6 +633,25 @@ def pick_array_ranges(
             1.0 - _GRID_LINE_ALPHA,
             0,
         )
+        if disk_geometry is not None and selection_radius is not None:
+            center_x, center_y, _ = disk_geometry
+            circle_center = (
+                int(round(center_x * display_width / image_width)),
+                int(round(center_y * display_height / image_height)),
+            )
+            circle_radius = int(
+                round(
+                    selection_radius * display_width / image_width
+                )
+            )
+            cv2.circle(
+                preview,
+                circle_center,
+                circle_radius,
+                (0, 255, 255),
+                2,
+                cv2.LINE_AA,
+            )
         for cell in selected_cells:
             start, end = cell_display_bounds(cell)
             cv2.rectangle(preview, start, end, (0, 255, 0), 2)
@@ -486,13 +681,23 @@ def pick_array_ranges(
         )
         return image_x // _GRID_CELL_SIZE, image_y // _GRID_CELL_SIZE
 
+    def is_allowed_cell(cell: Tuple[int, int]) -> bool:
+        return allowed_cells is None or cell in allowed_cells
+
+    radius_note = ""
+    if max_radius_ratio is not None:
+        radius_note = f" | selection limit={max_radius_ratio:g}R"
+        if inset_pixels:
+            radius_note += f"-{inset_pixels:g}px"
+
     def show_preview(preview_cells: Optional[Set[Tuple[int, int]]] = None) -> None:
         cv2.imshow(_WINDOW_TITLE, render_selection(preview_cells))
         cv2.setWindowTitle(
             _WINDOW_TITLE,
             f"{os.path.basename(path)} | click toggles; drag adds cells "
             f"({_GRID_CELL_SIZE}px) "
-            f"| selected cells={len(selected_cells)}",
+            f"| Q=done, Esc=cancel | selected cells={len(selected_cells)}"
+            f"{radius_note}",
         )
 
     def on_mouse(event: int, x: int, y: int, flags: int, _param: object) -> None:
@@ -501,6 +706,11 @@ def pick_array_ranges(
 
         cell = position_to_cell(x, y)
         if event == cv2.EVENT_LBUTTONDOWN:
+            if not is_allowed_cell(cell):
+                drag_start_cell = None
+                drag_end_cell = None
+                show_preview()
+                return
             drag_start_cell = cell
             drag_end_cell = cell
             show_preview({cell})
@@ -527,6 +737,8 @@ def pick_array_ranges(
             print(f"{action} cell: row={cell[1]}, column={cell[0]}")
         else:
             cells_to_add = _grid_cells_between(drag_start_cell, drag_end_cell)
+            if allowed_cells is not None:
+                cells_to_add.intersection_update(allowed_cells)
             selected_cells.update(cells_to_add)
             print(f"Added {len(cells_to_add)} cells by dragging.")
 
@@ -541,26 +753,47 @@ def pick_array_ranges(
         _WINDOW_TITLE,
         f"{os.path.basename(path)} | click toggles; drag adds cells "
         f"({_GRID_CELL_SIZE}px) "
-        f"| selected cells={len(selected_cells)}",
+        f"| Q=done, Esc=cancel | selected cells={len(selected_cells)}"
+        f"{radius_note}",
     )
     print(f"Image: {path}")
     print(
         f"Click {_GRID_CELL_SIZE}px cells to toggle; "
         "drag to add a rectangular group of cells."
     )
+    if (
+        disk_geometry is not None
+        and max_radius_ratio is not None
+        and selection_radius is not None
+    ):
+        print(
+            f"Selection is limited to cell centers within "
+            f"{max_radius_ratio:g}R - {inset_pixels:g}px; "
+            f"center=({disk_geometry[0]:.2f}, {disk_geometry[1]:.2f}), "
+            f"radius={disk_geometry[2]:.2f}px."
+        )
     print(
-        "Click a selected cell again to deselect it; press Q or Esc when done. "
+        "Click a selected cell again to deselect it; press Q when done or Esc to cancel. "
         "The image window stays open while each connected region is classified."
     )
-    cv2.waitKey(0)
-    selected_ranges = sorted(
-        (
-            _cell_to_range(cell, _GRID_CELL_SIZE, image_width, image_height)
-            for cell in selected_cells
-        ),
-        key=lambda region: (region[1], region[0]),
-    )
     try:
+        while True:
+            key = cv2.waitKey(0)
+            if key < 0:
+                continue
+            key &= 0xFF
+            if key == 27:
+                raise ImageRangeSelectionCancelled()
+            if key in (ord("q"), ord("Q")):
+                break
+
+        selected_ranges = sorted(
+            (
+                _cell_to_range(cell, _GRID_CELL_SIZE, image_width, image_height)
+                for cell in selected_cells
+            ),
+            key=lambda region: (region[1], region[0]),
+        )
         if on_region_classification is not None and selected_ranges:
             components = group_image_ranges(selected_ranges)
             for index, component in enumerate(components, start=1):
@@ -583,7 +816,10 @@ def pick_array_ranges(
 
 
 def main(image_path: Optional[str] = None) -> None:
-    pick_image_ranges(image_path)
+    try:
+        pick_image_ranges(image_path)
+    except ImageRangeSelectionCancelled:
+        print("Image range selection cancelled.")
 
 
 if __name__ == "__main__":
