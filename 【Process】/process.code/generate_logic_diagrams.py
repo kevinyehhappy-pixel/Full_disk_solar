@@ -85,12 +85,13 @@ draw_flowchart("Class 1: SolarSunPyIngestor 邏輯架構圖", steps_c1, "class1_
 steps_c2 = [
     {"name": "1. 接收標準灰階影像與 FITS 中繼字典", "desc": "輸入 gray_img 與 meta_dict (含 CRPIX1/2、rsun_px、b0_deg、cdelt1)", "color": "#E6FFFA", "border": "#319795", "shape": "round"},
     {"name": "2. 雙軌日輪幾何定標 (calibrate_geometry)", "desc": "優先解析 FITS WCS (xc, yc, R, b0_deg)；若缺失則回退形態學開閉運算 + cv2.moments", "color": "#FEFCBF", "border": "#D69E2E"},
-    {"name": "3. 計算盤心物理比例尺 (s0_km_per_px)", "desc": "依 IAU 太陽半徑 695,700 km / R 換算基準比例尺，回傳 (xc, yc, R, b0_deg)", "color": "#C6F6D5", "border": "#38A169"},
-    {"name": "4. CLAHE 局部增強與高斯降噪", "desc": "clipLimit=3.0, tileGrid=(8,8) 壓制邊緣昏暗 -> 3x3 高斯模糊 (sigma=1.0)", "color": "#EBF8FF", "border": "#3182CE"},
-    {"name": "5. 有效日面滑動重疊方格切割 (generate_patches)", "desc": "在 dist <= 0.92*R 內依指定尺度切割 (如 45x45 步長 22 / 32x32 步長 16)", "color": "#EBF8FF", "border": "#3182CE"},
-    {"name": "6. B0 球面反演與真實物理尺度校正", "desc": "代入 b0_deg 換算 Stonyhurst 經緯度，並計算各區真實寬度、長度與面積 (km²)", "color": "#FEEBC8", "border": "#DD6B20", "shape": "round"}
+    {"name": "3. 計算盤心物理比例尺 (s0_km_per_px)", "desc": "依 IAU 太陽半徑 695,700 km / R 換算基準比例尺，輸出 geom = (xc, yc, R, b0_deg)", "color": "#C6F6D5", "border": "#38A169"},
+    {"name": "4. 臨邊昏暗徑向物理模型擬合與除算 (correct_limb_darkening)", "desc": "計算餘弦視角 μ = sqrt(1-(r/R)²)，環帶中位數擬合 I_LD(μ) 並執行 I_raw / I_LD 平場除算得 flat_img", "color": "#E9D8FD", "border": "#805AD5"},
+    {"name": "5. CLAHE 局部增強與高斯降噪 (apply_clahe_enhancement)", "desc": "改以平場校正後 flat_img 執行溫和 CLAHE 與 3x3 高斯平滑 (sigma=1.0)，減少邊緣偽影", "color": "#EBF8FF", "border": "#3182CE"},
+    {"name": "6. 有效日面滑動重疊方格切割 (generate_patches)", "desc": "在 dist <= 0.92*R 內依尺度切割 (45px 步長 22 / 32px 步長 16)，patch_raw 改取 flat_img", "color": "#EBF8FF", "border": "#3182CE"},
+    {"name": "7. B0 球面反演與真實物理尺度校正", "desc": "代入 b0_deg 換算 Stonyhurst 經緯度，並計算各區真實寬度、長度與面積 (km²)", "color": "#FEEBC8", "border": "#DD6B20", "shape": "round"}
 ]
-draw_flowchart("Class 2: SolarDiskCalibrator 邏輯架構圖", steps_c2, "class2_logic.png")
+draw_flowchart("Class 2: SolarDiskCalibrator 邏輯架構圖 (含徑向臨邊昏暗物理除算)", steps_c2, "class2_logic.png", figsize=(10.2, 13.0))
 
 # ==================== Class 3 邏輯圖 ====================
 steps_c3 = [
