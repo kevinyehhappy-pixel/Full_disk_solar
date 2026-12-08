@@ -24,7 +24,7 @@ plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicod
 plt.rcParams["axes.unicode_minus"] = False
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
 _DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.data")
 _DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.image")
 

@@ -10,7 +10,7 @@ import numpy as np
 
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
 _DEFAULT_IMAGE_PATTERN = os.path.join(
     _PROJECT_ROOT,
     "【Process】",

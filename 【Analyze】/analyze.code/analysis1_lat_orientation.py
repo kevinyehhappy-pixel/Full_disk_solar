@@ -4,7 +4,15 @@ analysis1_lat_orientation.py
 """
 
 from __future__ import annotations
-from analysis1_direction import LatitudeDirectionAnalyzer
+
+import os
+import sys
+
+_CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CURRENT_DIR not in sys.path:
+    sys.path.insert(0, _CURRENT_DIR)
+
+from pipeline.analysis1_direction import LatitudeDirectionAnalyzer
 
 # 提供別名以維持歷史相容性
 LatitudeOrientationAnalyzer = LatitudeDirectionAnalyzer

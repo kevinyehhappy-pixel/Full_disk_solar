@@ -2,6 +2,7 @@
 
 import csv
 import os
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import Dict, List, Optional, Tuple
@@ -11,7 +12,11 @@ import matplotlib.pyplot as plt
 import numpy as np
 from astropy.io import fits
 
-from image_range_picker import (
+_ANALYZE_CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ANALYZE_CODE_DIR not in sys.path:
+    sys.path.insert(0, _ANALYZE_CODE_DIR)
+
+from shared.image_range_picker import (
     image_ranges_json_path,
     load_image_ranges,
     pick_array_ranges,

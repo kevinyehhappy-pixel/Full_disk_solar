@@ -5,19 +5,24 @@ import datetime
 import math
 import os
 import re
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from tkinter import ttk
 from typing import Dict, List, Optional, Tuple
 
-from coherence_scatter import (
+_ANALYZE_CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _ANALYZE_CODE_DIR not in sys.path:
+    sys.path.insert(0, _ANALYZE_CODE_DIR)
+
+from coherence_roi.coherence_scatter import (
     load_patch_coordinates,
     plot_coherence_distribution,
     plot_coherence_scatter,
     validate_coordinates_fit_image,
 )
-from image_coordinate_picker import load_image
-from image_range_picker import (
+from shared.image_coordinate_picker import load_image
+from shared.image_range_picker import (
     GRID_CELL_SIZE,
     ImageRangeSelectionCancelled,
     REGION_CATEGORIES,

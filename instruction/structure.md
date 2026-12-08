@@ -16,19 +16,21 @@ whole_disk_ana/
 │       ├── process.data/      # *_features.csv, *_features.npy
 │       └── process.image/     # *_overlay.png, *_comparison.png
 ├── 【Analyze】/
-<<<<<<< HEAD
-│   ├── analyze.code/          # 事後統計分析與圖表代碼 (專項分析 1~4、風花圖等)
+│   ├── README.md              # 模組導覽、功能分類、執行入口與撰寫者對照表
+│   ├── analyze.code/          # 事後統計分析與視覺化程式碼 (依功能分組)
+│   │   ├── pipeline/          # 自動化專項分析管線 (分析 1~5 & run_all_results.py)
+│   │   ├── orientation/       # 經緯度進階軸向圓周統計 (orientation_statistics.py)
+│   │   ├── coherence_roi/     # Coherence 人工框選與三類別比較 GUI/CLI 工具組
+│   │   ├── brightness_fits/   # 原始 FITS 亮度比較與鄰邊昏暗校正 GUI
+│   │   ├── shared/            # 共用影像座標拾取與 32px 方格框選元件
+│   │   ├── analysis1_lat_orientation.py  # 向後相容轉接檔
+│   │   └── direction_histogram.py        # 向後相容轉接檔
 │   └── analyze.export/        # 事後統計分析專屬輸出
-│       ├── analyze.data/      # 專項分析報表 CSV, *_analysis_report.md
-│       ├── analyze.image/     # 專項分析圖表 1~4 PNG, 演算法邏輯圖 PNG
-│       └── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt
-=======
-│   ├── analyze.code/          # 事後統計分析與圖表代碼 (專項分析一：風花圖 direction、專項分析二：緯度對亮度、專項分析三：南北半球對稱性、專項分析四：2D拓撲展開)
-│   └── analyze.export/        # 事後統計分析專屬輸出
-│       ├── analyze.data/      # 專項分析報表 CSV, *_analysis_report.md
-│       ├── analyze.image/     # 專項分析圖表 1~4 PNG (含風花圖), 演算法邏輯圖 PNG
-│       └── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt (相容性鏡像目錄)
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
+│       ├── analyze.data/      # 專項分析報表 CSV, 3D HTML, *_analysis_report.md
+│       ├── analyze.image/     # 專項分析圖表 1~5 PNG, 演算法邏輯圖 PNG
+│       ├── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt (相容性鏡像目錄)
+│       ├── coherence_scatter/ # Coherence 散佈圖測試與範例輸出
+│       └── orientation_statistics/ # 經緯度軸向統計 CSV, TXT 與摘要圖
 ├── drive/                     # Google Drive 備份與上傳模組
 ├── fits_cache/                # 本地 FITS 暫存快取
 └── instruction/               # 演算法與架構文件 (含 FITS 定標、CLAHE、SLOPE 等說明)

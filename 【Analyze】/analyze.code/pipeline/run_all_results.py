@@ -15,11 +15,12 @@ import matplotlib.patches as patches
 
 # 確保可匯入同目錄或根目錄模組
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
 _DEFAULT_PROCESS_DATA = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.data")
 _DEFAULT_ANALYZE_EXPORT = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export")
 
-sys.path.insert(0, _CURRENT_DIR)
+if _CURRENT_DIR not in sys.path:
+    sys.path.insert(0, _CURRENT_DIR)
 from analysis1_direction import LatitudeDirectionAnalyzer
 LatitudeOrientationAnalyzer = LatitudeDirectionAnalyzer  # 向後相容別名
 from analysis2_lat_intensity import LatitudeIntensityAnalyzer
