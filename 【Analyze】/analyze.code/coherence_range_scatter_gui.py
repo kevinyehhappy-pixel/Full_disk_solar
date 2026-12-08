@@ -100,9 +100,9 @@ def _analysis_output_directory(
 
 def _parse_top_percent(value: str) -> float:
     try:
-        top_percent = float(value.strip())
+        top_percent = float(_normalize_decimal_input(value))
     except ValueError as error:
-        raise ValueError("請輸入數字，例如 5 或 12.5。") from error
+        raise ValueError("請輸入數字，例如 5 或 12.5；小數點可用 . 或 ,。") from error
 
     if not math.isfinite(top_percent) or not 0.0 < top_percent <= 100.0:
         raise ValueError("百分比必須大於 0 且不超過 100。")
@@ -111,13 +111,32 @@ def _parse_top_percent(value: str) -> float:
 
 def _parse_bottom_percent(value: str) -> float:
     try:
-        bottom_percent = float(value.strip())
+        bottom_percent = float(_normalize_decimal_input(value))
     except ValueError as error:
-        raise ValueError("請輸入數字，例如 5 或 12.5。") from error
+        raise ValueError("請輸入數字，例如 5 或 12.5；小數點可用 . 或 ,。") from error
 
     if not math.isfinite(bottom_percent) or not 0.0 <= bottom_percent <= 100.0:
         raise ValueError("底標百分比必須介於 0 至 100。")
     return bottom_percent
+
+
+def _normalize_decimal_input(value: str) -> str:
+    return value.strip().replace(",", ".").replace("．", ".").replace("。", ".")
+
+
+def _is_decimal_entry_value(value: str) -> bool:
+    normalized = _normalize_decimal_input(value)
+    if normalized.count(".") > 1:
+        return False
+    integer_part, separator, fractional_part = normalized.partition(".")
+    return (
+        (not integer_part or integer_part.isascii() and integer_part.isdigit())
+        and (
+            not separator
+            or not fractional_part
+            or fractional_part.isascii() and fractional_part.isdigit()
+        )
+    )
 
 
 def _region_bounds(
@@ -296,6 +315,7 @@ def main() -> None:
     background_csv_path = tk.StringVar()
     top_percent = tk.StringVar(value="5")
     bottom_percent = tk.StringVar(value="5")
+    decimal_entry_validator = root.register(_is_decimal_entry_value)
     overlay_background = tk.BooleanVar(value=True)
     skip_analysis_output_saving = tk.BooleanVar(value=False)
     skip_selection_record_saving = tk.BooleanVar(value=False)
@@ -304,6 +324,51 @@ def main() -> None:
     generate_probability_graph = tk.BooleanVar(value=True)
     generate_category_comparison_graph = tk.BooleanVar(value=True)
     omit_zero_zero_probability_regions = tk.BooleanVar(value=False)
+    distribution_show_mean = tk.BooleanVar(value=True)
+    distribution_show_median = tk.BooleanVar(value=True)
+    distribution_show_top_threshold = tk.BooleanVar(value=True)
+    distribution_show_bottom_threshold = tk.BooleanVar(value=True)
+    category_comparison_categories = {
+        category: tk.BooleanVar(value=True)
+        for category in REGION_CATEGORIES
+    }
+    probability_show_within_region_rate = tk.BooleanVar(value=True)
+    probability_show_high_coherence_share = tk.BooleanVar(value=True)
+    scatter_show_coherence_legend = tk.BooleanVar(value=True)
+    scatter_show_selected_regions = tk.BooleanVar(value=True)
+    chart_option_groups = []
+
+    def update_chart_option_visibility() -> None:
+        visible_groups = [
+            (generate_distribution_graph, chart_option_groups[0]),
+            (
+                generate_category_comparison_graph,
+                chart_option_groups[1],
+            ),
+            (generate_probability_graph, chart_option_groups[2]),
+            (generate_scatter_graph, chart_option_groups[3]),
+        ]
+        selected_groups = [
+            group
+            for enabled, group in visible_groups
+            if enabled.get()
+        ]
+        if not selected_groups:
+            chart_settings_frame.grid_remove()
+            return
+
+        chart_settings_frame.grid()
+        for _, group in visible_groups:
+            group.grid_remove()
+        for row, group in enumerate(selected_groups):
+            group.grid(
+                row=row,
+                column=0,
+                columnspan=2,
+                padx=4,
+                pady=2,
+                sticky="ew",
+            )
 
     def browse_image() -> None:
         selected_path = filedialog.askopenfilename(
@@ -373,6 +438,11 @@ def main() -> None:
         create_category_comparison_graph = (
             generate_category_comparison_graph.get()
         )
+        selected_category_comparison_categories = [
+            category
+            for category, enabled in category_comparison_categories.items()
+            if enabled.get()
+        ]
         create_any_graph = any(
             (
                 create_scatter_graph,
@@ -405,6 +475,26 @@ def main() -> None:
             messagebox.showerror(
                 "百分比格式錯誤",
                 "頂標與底標百分比加總不可超過 100。",
+                parent=root,
+            )
+            return
+        if (
+            create_category_comparison_graph
+            and not selected_category_comparison_categories
+        ):
+            messagebox.showerror(
+                "圖表內容未選擇",
+                "類別比較圖至少要選擇一種結構分類。",
+                parent=root,
+            )
+            return
+        if create_probability_graph and not (
+            probability_show_within_region_rate.get()
+            or probability_show_high_coherence_share.get()
+        ):
+            messagebox.showerror(
+                "圖表內容未選擇",
+                "區域機率圖至少要選擇一種比例資訊。",
                 parent=root,
             )
             return
@@ -715,6 +805,21 @@ def main() -> None:
                         create_category_comparison_graph
                     ),
                     omit_zero_zero_regions=omit_zero_zero_regions,
+                    show_coherence_legend=(
+                        scatter_show_coherence_legend.get()
+                    ),
+                    show_selected_regions=(
+                        scatter_show_selected_regions.get()
+                    ),
+                    show_within_region_rate=(
+                        probability_show_within_region_rate.get()
+                    ),
+                    show_high_coherence_share=(
+                        probability_show_high_coherence_share.get()
+                    ),
+                    included_categories=(
+                        selected_category_comparison_categories
+                    ),
                 )
                 scatter_stem, _ = os.path.splitext(result_path)
             if create_distribution_graph and scatter_stem is not None:
@@ -725,6 +830,14 @@ def main() -> None:
                     bottom_percent=selected_bottom_percent,
                     show=True,
                     save_output=save_analysis_outputs,
+                    show_mean=distribution_show_mean.get(),
+                    show_median=distribution_show_median.get(),
+                    show_top_threshold=(
+                        distribution_show_top_threshold.get()
+                    ),
+                    show_bottom_threshold=(
+                        distribution_show_bottom_threshold.get()
+                    ),
                 )
         except (ImageRangeSelectionCancelled, RegionClassificationCancelled):
             root.deiconify()
@@ -858,10 +971,16 @@ def main() -> None:
     tk.Label(root, text="coherence 前百分比：", anchor="w").grid(
         row=percent_row, column=0, padx=(12, 6), pady=8, sticky="w"
     )
-    tk.Entry(root, textvariable=top_percent, width=12).grid(
+    tk.Entry(
+        root,
+        textvariable=top_percent,
+        width=12,
+        validate="key",
+        validatecommand=(decimal_entry_validator, "%P"),
+    ).grid(
         row=percent_row, column=1, padx=6, pady=8, sticky="w"
     )
-    tk.Label(root, text="例如 5 表示前 5%").grid(
+    tk.Label(root, text="例如 5 或 12.5（小數點可用 . 或 ,）").grid(
         row=percent_row, column=2, padx=(6, 12), pady=8, sticky="w"
     )
 
@@ -869,10 +988,16 @@ def main() -> None:
     tk.Label(root, text="coherence 後百分比：", anchor="w").grid(
         row=bottom_percent_row, column=0, padx=(12, 6), pady=8, sticky="w"
     )
-    tk.Entry(root, textvariable=bottom_percent, width=12).grid(
+    tk.Entry(
+        root,
+        textvariable=bottom_percent,
+        width=12,
+        validate="key",
+        validatecommand=(decimal_entry_validator, "%P"),
+    ).grid(
         row=bottom_percent_row, column=1, padx=6, pady=8, sticky="w"
     )
-    tk.Label(root, text="例如 5 表示後 5%；0 可停用").grid(
+    tk.Label(root, text="例如 5 或 12.5；0 可停用（小數點可用 . 或 ,）").grid(
         row=bottom_percent_row, column=2, padx=(6, 12), pady=8, sticky="w"
     )
 
@@ -959,36 +1084,111 @@ def main() -> None:
         graph_options,
         text="Coherence 散佈圖",
         variable=generate_scatter_graph,
+        command=update_chart_option_visibility,
     ).grid(row=0, column=0, padx=8, pady=4, sticky="w")
     tk.Checkbutton(
         graph_options,
         text="Coherence 分布圖",
         variable=generate_distribution_graph,
+        command=update_chart_option_visibility,
     ).grid(row=0, column=1, padx=8, pady=4, sticky="w")
     tk.Checkbutton(
         graph_options,
         text="High coherence probability graph",
         variable=generate_probability_graph,
+        command=update_chart_option_visibility,
     ).grid(row=1, column=0, padx=8, pady=4, sticky="w")
     tk.Checkbutton(
         graph_options,
         text="Category comparison graph",
         variable=generate_category_comparison_graph,
+        command=update_chart_option_visibility,
     ).grid(row=1, column=1, padx=8, pady=4, sticky="w")
-    tk.Checkbutton(
-        graph_options,
-        text="Probability 圖排除 (0%, 0%) 區域",
-        variable=omit_zero_zero_probability_regions,
-    ).grid(
-        row=2,
+    chart_settings_row = graph_options_row + 1
+    chart_settings_frame = tk.LabelFrame(root, text="圖表內容選項")
+    chart_settings_frame.grid(
+        row=chart_settings_row,
         column=0,
-        columnspan=2,
-        padx=8,
+        columnspan=3,
+        padx=12,
         pady=4,
-        sticky="w",
+        sticky="ew",
     )
+    distribution_settings = tk.LabelFrame(
+        chart_settings_frame,
+        text="Coherence 分布圖",
+    )
+    for column, (text, variable) in enumerate(
+        (
+            ("平均值", distribution_show_mean),
+            ("中位數", distribution_show_median),
+            ("前百分位門檻", distribution_show_top_threshold),
+            ("後百分位門檻", distribution_show_bottom_threshold),
+        )
+    ):
+        tk.Checkbutton(
+            distribution_settings,
+            text=text,
+            variable=variable,
+        ).grid(row=0, column=column, padx=6, pady=3, sticky="w")
 
-    output_row = graph_options_row + 1
+    category_settings = tk.LabelFrame(
+        chart_settings_frame,
+        text="Category comparison graph：納入結構分類",
+    )
+    for column, category in enumerate(REGION_CATEGORIES):
+        tk.Checkbutton(
+            category_settings,
+            text=category,
+            variable=category_comparison_categories[category],
+        ).grid(row=0, column=column, padx=6, pady=3, sticky="w")
+
+    probability_settings = tk.LabelFrame(
+        chart_settings_frame,
+        text="High coherence probability graph：顯示比例",
+    )
+    tk.Checkbutton(
+        probability_settings,
+        text="區域內高 coherence 方格比例",
+        variable=probability_show_within_region_rate,
+    ).grid(row=0, column=0, padx=6, pady=3, sticky="w")
+    tk.Checkbutton(
+        probability_settings,
+        text="全部高 coherence 方格中落在選區的比例",
+        variable=probability_show_high_coherence_share,
+    ).grid(row=0, column=1, padx=6, pady=3, sticky="w")
+    tk.Checkbutton(
+        probability_settings,
+        text="排除 (0%, 0%) 區域",
+        variable=omit_zero_zero_probability_regions,
+    ).grid(row=1, column=0, columnspan=2, padx=6, pady=3, sticky="w")
+
+    scatter_settings = tk.LabelFrame(
+        chart_settings_frame,
+        text="Coherence 散佈圖",
+    )
+    tk.Checkbutton(
+        scatter_settings,
+        text="顯示 coherence 分組圖例",
+        variable=scatter_show_coherence_legend,
+    ).grid(row=0, column=0, padx=6, pady=3, sticky="w")
+    tk.Checkbutton(
+        scatter_settings,
+        text="顯示框選區域輪廓與分類圖例",
+        variable=scatter_show_selected_regions,
+    ).grid(row=0, column=1, padx=6, pady=3, sticky="w")
+
+    chart_option_groups.extend(
+        (
+            distribution_settings,
+            category_settings,
+            probability_settings,
+            scatter_settings,
+        )
+    )
+    update_chart_option_visibility()
+
+    output_row = chart_settings_row + 1
     tk.Label(
     root,
     text="輸出根資料夾（內會自動建立日期／patch／coherence 子資料夾）：",

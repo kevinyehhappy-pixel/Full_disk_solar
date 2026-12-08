@@ -148,6 +148,7 @@ def _allowed_cells_for_selection(
     image: np.ndarray,
     max_radius_ratio: Optional[float],
     inset_pixels: float,
+    disk_geometry_override: Optional[Tuple[float, float, float]] = None,
 ) -> Tuple[
     Optional[Set[Tuple[int, int]]],
     Optional[Tuple[float, float, float]],
@@ -164,7 +165,22 @@ def _allowed_cells_for_selection(
         raise ValueError("max_radius_ratio 必須大於 0 且不超過 1。")
 
     image_height, image_width = image.shape[:2]
-    disk_geometry = _estimate_solar_disk_geometry(image)
+    if disk_geometry_override is None:
+        disk_geometry = _estimate_solar_disk_geometry(image)
+    else:
+        center_x, center_y, radius = disk_geometry_override
+        image_height, image_width = image.shape[:2]
+        min_dimension = min(image_height, image_width)
+        if not (
+            np.isfinite(center_x)
+            and np.isfinite(center_y)
+            and np.isfinite(radius)
+            and 0.0 <= center_x < image_width
+            and 0.0 <= center_y < image_height
+            and 0.25 * min_dimension < radius < 0.55 * min_dimension
+        ):
+            raise ValueError("提供的日面中心或半徑不合理。")
+        disk_geometry = (float(center_x), float(center_y), float(radius))
     center_x, center_y, radius = disk_geometry
     selection_radius = max_radius_ratio * radius - inset_pixels
     if selection_radius <= 0:
@@ -202,6 +218,7 @@ def get_selectable_image_ranges(
     display_image: np.ndarray,
     max_radius_ratio: float,
     inset_pixels: float = 0.0,
+    disk_geometry: Optional[Tuple[float, float, float]] = None,
 ) -> List[ImageRange]:
     """Return all grid cells the picker would allow for this image."""
     image = _normalize_display_image(display_image)
@@ -210,6 +227,7 @@ def get_selectable_image_ranges(
         image,
         max_radius_ratio,
         inset_pixels,
+        disk_geometry,
     )
     if allowed_cells is None:
         raise ValueError("max_radius_ratio is required to determine selectable cells.")
@@ -294,11 +312,16 @@ def _validate_region_classifications(
     return classifications
 
 
-def image_ranges_json_path(image_path: str) -> str:
+def image_ranges_json_path(
+    image_path: str,
+    output_directory: Optional[str] = None,
+) -> str:
     """Return the sidecar JSON path used to store an image's selected regions."""
     absolute_path = os.path.abspath(image_path)
     image_stem, _ = os.path.splitext(absolute_path)
-    return f"{image_stem}_ranges.json"
+    filename = f"{os.path.basename(image_stem)}_ranges.json"
+    destination = os.path.abspath(output_directory or os.path.dirname(image_stem))
+    return os.path.join(destination, filename)
 
 
 def _image_identity(image_path: str) -> Tuple[str, str, int, int]:
@@ -348,6 +371,7 @@ def save_image_ranges(
     region_classifications: Optional[
         Dict[Tuple[int, int], str]
     ] = None,
+    output_directory: Optional[str] = None,
 ) -> str:
     """Save selected image-coordinate ranges to a validated JSON sidecar."""
     path, image_hash, image_width, image_height = _image_identity(image_path)
@@ -378,7 +402,8 @@ def save_image_ranges(
             {"anchor": list(anchor), "category": category}
         )
 
-    json_path = image_ranges_json_path(path)
+    json_path = image_ranges_json_path(path, output_directory)
+    os.makedirs(os.path.dirname(json_path), exist_ok=True)
     data = {
         "version": 1,
         "image": {
@@ -401,6 +426,7 @@ def save_image_ranges(
 
 def load_image_range_data(
     image_path: str,
+    output_directory: Optional[str] = None,
 ) -> Optional[
     Tuple[
         List[Tuple[int, int, int, int]],
@@ -408,7 +434,7 @@ def load_image_range_data(
     ]
 ]:
     """Load saved ranges and labels only when the image identity still matches."""
-    json_path = image_ranges_json_path(image_path)
+    json_path = image_ranges_json_path(image_path, output_directory)
     if not os.path.isfile(json_path):
         return None
 
@@ -479,9 +505,10 @@ def load_image_range_data(
 
 def load_image_ranges(
     image_path: str,
+    output_directory: Optional[str] = None,
 ) -> Optional[List[Tuple[int, int, int, int]]]:
     """Load saved ranges only when their image path and content still match."""
-    saved_data = load_image_range_data(image_path)
+    saved_data = load_image_range_data(image_path, output_directory)
     return saved_data[0] if saved_data is not None else None
 
 
@@ -491,6 +518,7 @@ def pick_image_ranges(
     on_region_classification: Optional[RegionClassificationCallback] = None,
     max_radius_ratio: Optional[float] = None,
     inset_pixels: float = 0.0,
+    disk_geometry: Optional[Tuple[float, float, float]] = None,
 ) -> List[ImageRange]:
     """Toggle grid cells and return their inclusive image-coordinate bounds."""
     path = os.path.abspath(image_path or find_default_image())
@@ -502,6 +530,7 @@ def pick_image_ranges(
         on_region_classification=on_region_classification,
         max_radius_ratio=max_radius_ratio,
         inset_pixels=inset_pixels,
+        disk_geometry=disk_geometry,
     )
 
 
@@ -512,16 +541,22 @@ def pick_array_ranges(
     on_region_classification: Optional[RegionClassificationCallback] = None,
     max_radius_ratio: Optional[float] = None,
     inset_pixels: float = 0.0,
+    disk_geometry: Optional[Tuple[float, float, float]] = None,
 ) -> List[ImageRange]:
     """Toggle grid cells on a display-ready BGR image array."""
     path = display_name
     image = _normalize_display_image(display_image)
     image_height, image_width = image.shape[:2]
     allowed_cells, disk_geometry, selection_radius = (
-        _allowed_cells_for_selection(image, max_radius_ratio, inset_pixels)
+        _allowed_cells_for_selection(
+            image,
+            max_radius_ratio,
+            inset_pixels,
+            disk_geometry,
+        )
     )
 
-    max_width, max_height = 1400, 900
+    max_width, max_height = 1200, 680
     scale = min(1.0, max_width / image_width, max_height / image_height)
     display_width = max(1, int(round(image_width * scale)))
     display_height = max(1, int(round(image_height * scale)))
