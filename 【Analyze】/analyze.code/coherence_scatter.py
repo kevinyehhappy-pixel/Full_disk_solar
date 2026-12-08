@@ -299,16 +299,9 @@ def _plot_selected_category_comparison(
     output_path: str,
     save_output: bool,
     show: bool,
-    included_categories: Optional[List[str]] = None,
 ) -> str:
     plotted_rows = [
-        row
-        for row in rows
-        if int(row["patch_count"]) > 0
-        and (
-            included_categories is None
-            or row["category"] in included_categories
-        )
+        row for row in rows if int(row["patch_count"]) > 0
     ]
     categories = [str(row["category"]) for row in plotted_rows]
     positions = np.arange(len(categories))
@@ -439,8 +432,6 @@ def _plot_selected_region_probabilities(
     save_output: bool,
     show: bool,
     omit_zero_zero_regions: bool,
-    show_within_region_rate: bool,
-    show_high_coherence_share: bool,
 ) -> str:
     plotted_rows = [
         row
@@ -476,49 +467,38 @@ def _plot_selected_region_probabilities(
     positions = np.arange(len(labels))
     bar_width = 0.38
     fig, axis = plt.subplots(figsize=(max(9, len(labels) * 1.5), 6))
-    if show_within_region_rate and show_high_coherence_share:
-        within_offset = -bar_width / 2
-        share_offset = bar_width / 2
-    else:
-        within_offset = 0
-        share_offset = 0
-    if show_within_region_rate:
-        within_bars = axis.bar(
-            positions + within_offset,
-            within_region_rates,
-            width=bar_width,
-            color="steelblue",
-            label="High coherence / patches in region",
-        )
-        axis.bar_label(
-            within_bars,
-            labels=[
-                f"{value:.1f}%" if np.isfinite(value) else "N/A"
-                for value in within_region_rates
-            ],
-            padding=3,
-            fontsize=8,
-        )
-    if show_high_coherence_share:
-        share_bars = axis.bar(
-            positions + share_offset,
-            share_of_high_coherence,
-            width=bar_width,
-            color="darkorange",
-            label=(
-                "High coherence points in region / "
-                "all high coherence points"
-            ),
-        )
-        axis.bar_label(
-            share_bars,
-            labels=[
-                f"{value:.1f}%" if np.isfinite(value) else "N/A"
-                for value in share_of_high_coherence
-            ],
-            padding=3,
-            fontsize=8,
-        )
+    within_bars = axis.bar(
+        positions - bar_width / 2,
+        within_region_rates,
+        width=bar_width,
+        color="steelblue",
+        label="High coherence / patches in region",
+    )
+    share_bars = axis.bar(
+        positions + bar_width / 2,
+        share_of_high_coherence,
+        width=bar_width,
+        color="darkorange",
+        label="High coherence points in region / all high coherence points",
+    )
+    axis.bar_label(
+        within_bars,
+        labels=[
+            f"{value:.1f}%" if np.isfinite(value) else "N/A"
+            for value in within_region_rates
+        ],
+        padding=3,
+        fontsize=8,
+    )
+    axis.bar_label(
+        share_bars,
+        labels=[
+            f"{value:.1f}%" if np.isfinite(value) else "N/A"
+            for value in share_of_high_coherence
+        ],
+        padding=3,
+        fontsize=8,
+    )
     axis.set_xticks(positions, labels, rotation=20, ha="right")
     axis.set_ylim(0, 110)
     axis.set_ylabel("Probability / share (%)")
@@ -617,11 +597,6 @@ def plot_coherence_scatter(
     generate_probability_graph: bool = True,
     generate_category_comparison_graph: bool = True,
     omit_zero_zero_regions: bool = False,
-    show_coherence_legend: bool = True,
-    show_selected_regions: bool = True,
-    show_within_region_rate: bool = True,
-    show_high_coherence_share: bool = True,
-    included_categories: Optional[List[str]] = None,
 ) -> str:
     """Color highest/lowest coherence percentiles red/orange, others blue."""
     if (
@@ -640,21 +615,6 @@ def plot_coherence_scatter(
         raise ValueError("top_percent 與 bottom_percent 加總不可超過 100。")
     if not np.isfinite(point_size) or point_size <= 0:
         raise ValueError("point_size 必須是大於 0 的有限數值。")
-    if generate_probability_graph and not (
-        show_within_region_rate or show_high_coherence_share
-    ):
-        raise ValueError("區域機率圖至少要選擇一種比例資訊。")
-    if included_categories is not None and any(
-        category not in _CATEGORY_COMPARISON_COLORS
-        for category in included_categories
-    ):
-        raise ValueError("包含的區域分類中有不支援的類別。")
-    if (
-        generate_category_comparison_graph
-        and included_categories is not None
-        and not included_categories
-    ):
-        raise ValueError("類別比較圖至少要選擇一種區域分類。")
 
     centers_x, centers_y, coherences = load_patch_coordinates(csv_path)
     if centers_x.size == 0:
@@ -765,15 +725,10 @@ def plot_coherence_scatter(
         s=point_size,
         edgecolors="none",
     )
-    outline_segments = (
-        _selected_range_outline_segments(
-            selected_ranges,
-            selected_range_categories,
-        )
-        if show_selected_regions
-        else []
-    )
-    for category, start, end in outline_segments:
+    for category, start, end in _selected_range_outline_segments(
+        selected_ranges,
+        selected_range_categories,
+    ):
         edge_color = (
             _REGION_CATEGORY_COLORS[category]
             if category is not None
@@ -787,31 +742,29 @@ def plot_coherence_scatter(
             zorder=3,
         )
 
-    legend_handles = []
-    if show_coherence_legend:
+    legend_handles = [
+        Line2D(
+            [0], [0], marker="o", linestyle="none", color="red",
+            label=f"Top {top_percent:g}% (coherence >= {threshold:.4g})",
+        ),
+    ]
+    if bottom_threshold is not None:
         legend_handles.append(
             Line2D(
-                [0], [0], marker="o", linestyle="none", color="red",
-                label=f"Top {top_percent:g}% (coherence >= {threshold:.4g})",
+                [0], [0], marker="o", linestyle="none", color="orange",
+                label=(
+                    f"Bottom {bottom_percent:g}% "
+                    f"(coherence <= {bottom_threshold:.4g})"
+                ),
             )
         )
-        if bottom_threshold is not None:
-            legend_handles.append(
-                Line2D(
-                    [0], [0], marker="o", linestyle="none", color="orange",
-                    label=(
-                        f"Bottom {bottom_percent:g}% "
-                        f"(coherence <= {bottom_threshold:.4g})"
-                    ),
-                )
-            )
-        legend_handles.append(
-            Line2D(
-                [0], [0], marker="o", linestyle="none", color="blue",
-                label="Remaining",
-            )
+    legend_handles.append(
+        Line2D(
+            [0], [0], marker="o", linestyle="none", color="blue",
+            label="Remaining",
         )
-    if show_selected_regions and selected_ranges and selected_range_categories:
+    )
+    if selected_ranges and selected_range_categories:
         for category, color in _REGION_CATEGORY_COLORS.items():
             if category in selected_range_categories:
                 legend_handles.append(
@@ -822,7 +775,7 @@ def plot_coherence_scatter(
                         label=category,
                     )
                 )
-    elif show_selected_regions and selected_ranges:
+    elif selected_ranges:
         legend_handles.append(
             Patch(
                 facecolor="none",
@@ -831,8 +784,10 @@ def plot_coherence_scatter(
                 label="Selected image ranges",
             )
         )
-    if legend_handles:
-        axis.legend(handles=legend_handles, loc="upper right")
+    axis.legend(
+        handles=legend_handles,
+        loc="upper right",
+    )
     if selected_ranges and background is not None:
         background_height, background_width = background.shape[:2]
         axis.set_xlim(-0.5, background_width - 0.5)
@@ -913,8 +868,6 @@ def plot_coherence_scatter(
                 save_output=save_output,
                 show=show and not save_output,
                 omit_zero_zero_regions=omit_zero_zero_regions,
-                show_within_region_rate=show_within_region_rate,
-                show_high_coherence_share=show_high_coherence_share,
             )
         if selected_range_categories and (
             save_output or generate_category_comparison_graph
@@ -953,7 +906,6 @@ def plot_coherence_scatter(
                     category_chart_path,
                     save_output=save_output,
                     show=show,
-                    included_categories=included_categories,
                 )
             if save_output:
                 print(f"類別 coherence 比較已儲存: {category_csv_path}")
@@ -1000,10 +952,6 @@ def plot_coherence_distribution(
     bottom_percent: float = 0.0,
     show: bool = False,
     save_output: bool = True,
-    show_mean: bool = True,
-    show_median: bool = True,
-    show_top_threshold: bool = True,
-    show_bottom_threshold: bool = True,
 ) -> str:
     """Plot patch counts by coherence, with summary and percentile markers."""
     if (
@@ -1053,31 +1001,28 @@ def plot_coherence_distribution(
         alpha=0.85,
         label="Patch count",
     )
-    if show_mean:
-        axis.axvline(
-            mean_coherence,
-            color="green",
-            linestyle="-.",
-            linewidth=1.5,
-            label=f"Mean = {mean_coherence:.4g}",
-        )
-    if show_median:
-        axis.axvline(
-            median_coherence,
-            color="purple",
-            linestyle=":",
-            linewidth=1.8,
-            label=f"Median = {median_coherence:.4g}",
-        )
-    if show_top_threshold:
-        axis.axvline(
-            top_threshold,
-            color="red",
-            linestyle="--",
-            linewidth=1.5,
-            label=f"Top {top_percent:g}% threshold = {top_threshold:.4g}",
-        )
-    if show_bottom_threshold and bottom_threshold is not None:
+    axis.axvline(
+        mean_coherence,
+        color="green",
+        linestyle="-.",
+        linewidth=1.5,
+        label=f"Mean = {mean_coherence:.4g}",
+    )
+    axis.axvline(
+        median_coherence,
+        color="purple",
+        linestyle=":",
+        linewidth=1.8,
+        label=f"Median = {median_coherence:.4g}",
+    )
+    axis.axvline(
+        top_threshold,
+        color="red",
+        linestyle="--",
+        linewidth=1.5,
+        label=f"Top {top_percent:g}% threshold = {top_threshold:.4g}",
+    )
+    if bottom_threshold is not None:
         axis.axvline(
             bottom_threshold,
             color="orange",
@@ -1089,7 +1034,6 @@ def plot_coherence_distribution(
             ),
         )
 
-    axis.set_xlim(left=0.0)
     axis.set_xlabel("Coherence")
     axis.set_ylabel("Number of patches")
     axis.set_title(f"Coherence Distribution (n={coherences.size})")
