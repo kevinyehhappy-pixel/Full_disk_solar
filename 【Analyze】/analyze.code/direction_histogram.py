@@ -5,6 +5,14 @@ direction_histogram.py
 """
 
 from __future__ import annotations
-from analysis1_direction import LatitudeDirectionAnalyzer, export_direction_histogram
+
+import os
+import sys
+
+_CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+if _CURRENT_DIR not in sys.path:
+    sys.path.insert(0, _CURRENT_DIR)
+
+from pipeline.analysis1_direction import LatitudeDirectionAnalyzer, export_direction_histogram
 
 __all__ = ["LatitudeDirectionAnalyzer", "export_direction_histogram"]

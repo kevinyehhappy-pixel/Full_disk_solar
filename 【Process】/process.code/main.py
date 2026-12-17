@@ -19,7 +19,7 @@ _ANALYZE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.code")
 if _ANALYZE_DIR not in sys.path:
     sys.path.insert(0, _ANALYZE_DIR)
 
-from direction_histogram import export_direction_histogram
+from pipeline.analysis1_direction import export_direction_histogram
 
 # 匯入四大核心 Classes
 from class1_ingestor import SolarSunPyIngestor
@@ -139,7 +139,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     # 步驟五：專項後處理分析 (輸出至 【Analyze】/analyze.export)
     # -------------------------------------------------------------
     print("\n>>> [模組五] 啟動專項統計分析 (【Analyze】/analyze.export)...")
-    from run_all_results import run_all_post_analyses
+    from pipeline.run_all_results import run_all_post_analyses
     post_outputs = run_all_post_analyses(
         csv_path=outputs["csv_32px_path"],
         export_dir=analyze_export_dir,
