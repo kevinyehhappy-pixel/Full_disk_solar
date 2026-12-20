@@ -43,10 +43,7 @@ class SolarDiskCalibrator:
         self.xc = 0.0
         self.yc = 0.0
         self.radius = 0.0
-<<<<<<< HEAD
-=======
         self.b0_deg = 0.0
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
         self.s0_km_per_px = 0.0
         self.calibration_source = "Unknown"
         self.patches: List[Dict] = []
@@ -91,16 +88,10 @@ class SolarDiskCalibrator:
                         self.xc = xc_calc
                         self.yc = yc_calc
                         self.radius = r_px
-<<<<<<< HEAD
-                        self.calibration_source = "FITS Header (WCS Astrometry)"
-                        fits_success = True
-                        print(f"[Class 2 定標] 成功解析 FITS 天文中繼座標: 日心 ({self.xc:.2f}, {self.yc:.2f}), 半徑: {self.radius:.2f} px")
-=======
                         self.b0_deg = float(meta_dict.get("b0_deg", 0.0))
                         self.calibration_source = "FITS Header (WCS Astrometry)"
                         fits_success = True
                         print(f"[Class 2 定標] 成功解析 FITS 天文中繼座標: 日心 ({self.xc:.2f}, {self.yc:.2f}), 半徑: {self.radius:.2f} px, 視角 B0: {self.b0_deg:.2f}°")
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
             except Exception as e:
                 print(f"[Class 2 定標提示] FITS 中繼資料解析異常 ({e})，切換至影像形態學自動擬合...")
 
@@ -138,16 +129,77 @@ class SolarDiskCalibrator:
             self.s0_km_per_px = 0.0
 
         print(f"[Class 2 定標] 盤面中心真實物理比例尺: {self.s0_km_per_px:.2f} km/px (太陽半徑: {self.r_sun_km:,.0f} km)")
-<<<<<<< HEAD
-        return self.xc, self.yc, self.radius
-=======
         return self.xc, self.yc, self.radius, self.b0_deg
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
+
+    def correct_limb_darkening(self, gray_img: np.ndarray,
+                               n_bins: int = 50,
+                               poly_deg: int = 2,
+                               valid_radius_ratio: float = 0.98) -> np.ndarray:
+        """
+        臨邊昏暗徑向物理模型擬合與除算 (Radial Limb Darkening Correction):
+        1. 依定標日心 (xc, yc) 與半徑 R 計算各像素餘弦視角 μ = sqrt(1 - (r/R)²)。
+        2. 以同心圓環帶中位數抑制黑子與譜斑干擾，擬合徑向多項式背景模型 I_LD(μ)。
+        3. 執行物理平場除算 I_flat = (I_raw / I_LD(μ)) * I_center_ref，消除邊緣昏暗並維持 [0, 255]。
+        :return: flat_img (uint8, 0~255)
+        """
+        if self.radius <= 0:
+            print("[Class 2 臨邊昏暗提示] 尚未完成日輪半徑定標，略過臨邊昏暗除算。")
+            return gray_img.copy()
+
+        H, W = gray_img.shape
+        yy, xx = np.ogrid[:H, :W]
+        r_norm = np.sqrt((xx - self.xc) ** 2 + (yy - self.yc) ** 2) / self.radius
+        mu = np.sqrt(np.clip(1.0 - r_norm ** 2, 0.0, 1.0))
+
+        # 1. 同心圓環帶中位數取樣 (避免活動區黑子/譜斑拉偏背景擬合)
+        bin_edges = np.linspace(0.0, valid_radius_ratio, n_bins + 1)
+        bin_mu = []
+        bin_med = []
+        img_f = gray_img.astype(np.float32)
+
+        for i in range(n_bins):
+            mask = (r_norm >= bin_edges[i]) & (r_norm < bin_edges[i + 1])
+            if np.count_nonzero(mask) < 20:
+                continue
+            med_val = float(np.median(img_f[mask]))
+            if med_val <= 1.0:
+                continue
+            r_mid = 0.5 * (bin_edges[i] + bin_edges[i + 1])
+            bin_mu.append(float(np.sqrt(max(1.0 - r_mid ** 2, 0.0))))
+            bin_med.append(med_val)
+
+        if len(bin_mu) < poly_deg + 2:
+            print("[Class 2 臨邊昏暗提示] 有效環帶樣本不足，略過臨邊昏暗除算。")
+            return gray_img.copy()
+
+        # 2. 擬合 I_LD(μ) 多項式模型
+        coeffs = np.polyfit(np.array(bin_mu), np.array(bin_med), deg=poly_deg)
+        ref_val = float(np.polyval(coeffs, 1.0))
+        if ref_val <= 1.0:
+            ref_val = float(np.median(bin_med))
+
+        # 3. 對有效日盤內像素執行物理平場除算 (盤外保持 0)
+        disk_mask = r_norm <= min(valid_radius_ratio + 0.01, 0.995)
+        model_full = np.polyval(coeffs, mu).astype(np.float32)
+        safe_model = np.maximum(model_full, max(1.0, ref_val * 0.1))
+
+        flat_f = np.zeros_like(img_f, dtype=np.float32)
+        flat_f[disk_mask] = (img_f[disk_mask] / safe_model[disk_mask]) * ref_val
+        flat_img = np.clip(flat_f, 0.0, 255.0).astype(np.uint8)
+
+        # 計算校正前後中心 (r<=0.2R) 與邊緣 (0.80R~0.90R) 中位數比值供驗證
+        c_mask = r_norm <= 0.20
+        l_mask = (r_norm >= 0.80) & (r_norm <= 0.90)
+        ratio_before = float(np.median(img_f[l_mask]) / max(np.median(img_f[c_mask]), 1e-6)) * 100.0
+        ratio_after = float(np.median(flat_img[l_mask]) / max(np.median(flat_img[c_mask]), 1e-6)) * 100.0
+        print(f"[Class 2 臨邊昏暗校正] 徑向模型擬合完成 (deg={poly_deg}, 盤心基準: {ref_val:.1f}) | 邊緣/中心亮度比: {ratio_before:.1f}% -> {ratio_after:.1f}%")
+
+        return flat_img
 
     def apply_clahe_enhancement(self, gray_img: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """
         CLAHE 局部自適應直方圖均衡化 + 高斯平滑降噪
-        消除全日面邊緣昏暗 (Limb Darkening)，凸顯暗條與纖維邊界微弱反差
+        (搭配徑向臨邊昏暗除算後之 flat_img 執行溫和增強，凸顯暗條與纖維邊界微弱反差)
         :return: (enhanced_img, blurred_img)
         """
         clahe = cv2.createCLAHE(
@@ -178,19 +230,6 @@ class SolarDiskCalibrator:
             }
 
         norm_x = (cx - self.xc) / self.radius
-<<<<<<< HEAD
-        norm_y = -(cy - self.yc) / self.radius
-
-        lat_rad = np.arcsin(np.clip(norm_y, -1.0, 1.0))
-        cos_lat = np.cos(lat_rad)
-
-        lon_ratio = np.clip(norm_x / (cos_lat + 1e-6), -1.0, 1.0)
-        lon_rad = np.arcsin(lon_ratio)
-        cos_lon = np.cos(lon_rad)
-
-        eps = 1e-6
-        eff_cos_lon = max(float(cos_lon), eps)
-=======
         norm_y = -(cy - self.yc) / self.radius  # 像平面 Y 軸朝下，轉為朝北為正 (+norm_y)
         
         # 考慮觀測者日面緯度 B0 角的天文球面反演
@@ -215,7 +254,6 @@ class SolarDiskCalibrator:
 
         eps = 1e-6
         eff_cos_lon = max(float(np.cos(lon_rad)), eps)
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
         eff_cos_lat = max(float(cos_lat), eps)
 
         dx_px = eff_patch_size
@@ -240,25 +278,6 @@ class SolarDiskCalibrator:
         }
 
     def generate_patches(self, gray_img: np.ndarray, enhanced_img: np.ndarray, blurred_img: np.ndarray,
-<<<<<<< HEAD
-                         stride: Optional[int] = None) -> List[Dict]:
-        """
-        在有效日面 (r <= disk_margin_ratio * R) 內執行四向滑動重疊方格劃分與裁切 (更動 2)。
-        預設步長 stride = 16 pixels，使方格向四面移動 16 pixels，達成 50% 空間過取樣。
-        :return: 有效方格資訊清單 (~8,400 patches)
-        """
-        H, W = gray_img.shape
-        max_valid_dist = self.disk_margin_ratio * self.radius
-        step = stride if stride is not None else self.stride
-        patches = []
-        grid_id = 0
-
-        # 四向以 step 為步長推進 (patch_size = 32, step = 16 達成 50% 重疊)
-        for y in range(0, H - self.patch_size + 1, step):
-            for x in range(0, W - self.patch_size + 1, step):
-                cx = x + self.patch_size / 2.0
-                cy = y + self.patch_size / 2.0
-=======
                          stride: Optional[int] = None, patch_size: Optional[int] = None) -> List[Dict]:
         """
         在有效日面 (r <= disk_margin_ratio * R) 內執行四向滑動重疊方格劃分與裁切。
@@ -284,28 +303,18 @@ class SolarDiskCalibrator:
             for x in range(0, W - eff_patch_size + 1, step):
                 cx = x + eff_patch_size / 2.0
                 cy = y + eff_patch_size / 2.0
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 
                 dist = np.sqrt((cx - self.xc)**2 + (cy - self.yc)**2)
                 # 排除太空黑背景與日肢邊緣白環嚴重投影區
                 if dist > max_valid_dist:
                     continue
 
-<<<<<<< HEAD
-                patch_raw = gray_img[y:y+self.patch_size, x:x+self.patch_size]
-                patch_enh = enhanced_img[y:y+self.patch_size, x:x+self.patch_size]
-                patch_blur = blurred_img[y:y+self.patch_size, x:x+self.patch_size]
-
-                # 執行真實物理尺度校正計算
-                phys_dims = self.calculate_physical_patch_dimensions(cx, cy, patch_size=self.patch_size)
-=======
                 patch_raw = gray_img[y:y+eff_patch_size, x:x+eff_patch_size]
                 patch_enh = enhanced_img[y:y+eff_patch_size, x:x+eff_patch_size]
                 patch_blur = blurred_img[y:y+eff_patch_size, x:x+eff_patch_size]
 
                 # 執行真實物理尺度校正計算
                 phys_dims = self.calculate_physical_patch_dimensions(cx, cy, patch_size=eff_patch_size)
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
 
                 patches.append({
                     "grid_id": grid_id,
@@ -314,11 +323,7 @@ class SolarDiskCalibrator:
                     "cx": cx,
                     "cy": cy,
                     "dist_to_center": dist,
-<<<<<<< HEAD
-                    "patch_size": self.patch_size,
-=======
                     "patch_size": eff_patch_size,
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
                     "solar_lat_deg": phys_dims["solar_lat_deg"],
                     "solar_lon_deg": phys_dims["solar_lon_deg"],
                     "s0_km_per_px": phys_dims["s0_km_per_px"],
@@ -336,13 +341,8 @@ class SolarDiskCalibrator:
         if patches:
             widths = [p["width_km"] for p in patches]
             heights = [p["height_km"] for p in patches]
-<<<<<<< HEAD
-            overlap_pct = (1.0 - step / self.patch_size) * 100.0
-            print(f"[Class 2 空間滑動切割] 成功生成 {len(patches)} 個有效方格 (尺寸: {self.patch_size}x{self.patch_size}, 步長: {step}px, 重疊率: {overlap_pct:.0f}%)")
-=======
             overlap_pct = (1.0 - step / eff_patch_size) * 100.0
             print(f"[Class 2 空間滑動切割] 成功生成 {len(patches)} 個有效方格 (尺寸: {eff_patch_size}x{eff_patch_size}, 步長: {step}px, 重疊率: {overlap_pct:.0f}%)")
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
             print(f"                     盤面中心基準解析度: {self.s0_km_per_px:.2f} km/px")
             print(f"                     真實物理寬度範圍: {min(widths):.1f} km ~ {max(widths):.1f} km (東西向)")
             print(f"                     真實物理長度範圍: {min(heights):.1f} km ~ {max(heights):.1f} km (南北向)")
@@ -435,16 +435,10 @@ class SolarDiskCalibrator:
     def process(self, gray_img: np.ndarray, meta_dict: Optional[dict] = None):
         """
         模組二執行入口
-        :return: (enhanced_img, blurred_img, (xc, yc, radius), patches)
+        :return: (enhanced_img, blurred_img, (xc, yc, radius, b0_deg), patches)
         """
-<<<<<<< HEAD
-        xc, yc, R = self.calibrate_geometry(gray_img, meta_dict)
-        enhanced, blurred = self.apply_clahe_enhancement(gray_img)
-        patches = self.generate_patches(gray_img, enhanced, blurred)
-        return enhanced, blurred, (xc, yc, R), patches
-=======
         xc, yc, R, b0_deg = self.calibrate_geometry(gray_img, meta_dict)
-        enhanced, blurred = self.apply_clahe_enhancement(gray_img)
-        patches = self.generate_patches(gray_img, enhanced, blurred)
+        flat_img = self.correct_limb_darkening(gray_img)
+        enhanced, blurred = self.apply_clahe_enhancement(flat_img)
+        patches = self.generate_patches(flat_img, enhanced, blurred)
         return enhanced, blurred, (xc, yc, R, b0_deg), patches
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7

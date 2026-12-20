@@ -4,7 +4,7 @@ flowchart TD
     B -- "否 (回退策略)" --> C2["3B. 影像形態學與幾何矩擬合<br/>• 遮蔽邊角 -> 二值化 -> 開閉運算<br/>• cv2.moments 輪廓擬合 (xc, yc, R)"]
     C1 --> D["4. 計算盤心物理比例尺 s0 = 695,700 / R (km/px)<br/>輸出 geom = (xc, yc, R, b0_deg)"]
     C2 --> D
-    D --> E["5. CLAHE 局部自適應直方圖均衡化<br/>(clipLimit=3.0, tileGrid=(8,8) 消除邊緣昏暗)"]
-    E --> F["6. 高斯模糊降噪平滑<br/>(3x3 卷積核, sigma=1.0) -> enhanced_img, blurred_img"]
-    F --> G["7. 有效日面滑動重疊方格切割 (generate_patches)<br/>• dist <= 0.92*R 內依尺度切割 (45px 步長 22 / 32px 步長 16)"]
+    D --> E["5. 【新增】臨邊昏暗徑向物理模型擬合與除算 (correct_limb_darkening)<br/>• 依 (xc, yc, R) 計算餘弦視角 μ = sqrt(1 - (r/R)²)<br/>• 環帶中位數擬合 I_LD(μ) = c0 + c1·μ + c2·μ²<br/>• 執行物理平場除算 I_flat = (I_raw / I_LD) × I_ref -> flat_img"]
+    E --> F["6. CLAHE 局部增強與高斯降噪 (apply_clahe_enhancement)<br/>• 改以 flat_img 執行溫和 CLAHE 增強與 3x3 高斯模糊 (sigma=1.0)<br/>• 輸出 enhanced_img 與 blurred_img"]
+    F --> G["7. 有效日面滑動重疊方格切割 (generate_patches)<br/>• dist <= 0.92*R 內依尺度切割 (45px 步長 22 / 32px 步長 16)<br/>• patch_raw 改取 flat_img，確保 mean_intensity 物理正確"]
     G --> H["8. B0 球面正交反演與物理尺度校正<br/>• 換算 Stonyhurst 經緯度與真實長寬面積 (km / km²)"]
