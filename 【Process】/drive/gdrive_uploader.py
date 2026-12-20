@@ -1,18 +1,19 @@
 """
-drive/gdrive_uploader.py
+【Process】/drive/gdrive_uploader.py
 Google Drive 自動同步與備份模組 (GoogleDriveUploader)
 功能：
 1. 透過 Google OAuth 2.0 安全驗證同一個 Google 帳號。
 2. 自動在雲端硬碟中搜尋或遞迴建立目錄架構 (預設: 專題/原始檔)。
-3. 將本機 fits_cache 目錄中的所有 FITS 觀測資料 (*.fits, *.fits.fz) 批次上傳。
-4. 具備防重複上傳機制 (檔案名稱與大小比對) 與分塊斷點續傳 (Resumable Upload)。
+3. 將本機 fits_cache 目錄中的所有 FITS 觀測資料 (*.fits, *.fits.fz) 批次上傳，或自動上傳管線輸出至對應目錄。
+4. 具備防重複上傳 / 原地更新機制 (檔案名稱與大小比對, files().update) 與分塊斷點續傳 (Resumable Upload)。
 5. 支援上傳完成後之本機安全清理選項 (Fail-Safe Purge)。
 """
 
 import os
 import sys
+import fnmatch
 import argparse
-from typing import Optional, List, Dict
+from typing import Optional, List, Dict, Any
 
 # 嘗試匯入 Google API 官方套件
 try:
@@ -30,9 +31,9 @@ except ImportError:
 # Google Drive 存取權限範圍 (讀取與寫入檔案)
 SCOPES = ['https://www.googleapis.com/auth/drive']
 
-# 專案絕對路徑基準
+# 專案絕對路徑基準 (2 levels up from 【Process】/drive/)
 CURRENT_FILE_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT_DIR = os.path.dirname(CURRENT_FILE_DIR)
+PROJECT_ROOT_DIR = os.path.dirname(os.path.dirname(CURRENT_FILE_DIR))
 
 
 def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
@@ -61,10 +62,10 @@ def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
         if os.path.exists(cand_in_root):
             return cand_in_root
 
-    # 若尚未建立，依情境預設返回 drive/ 內或專案根目錄
+    # 若尚未建立，依情境預設返回 【Process】/drive/ 內或專案根目錄
     if prefer_drive_dir:
         return os.path.join(CURRENT_FILE_DIR, os.path.basename(input_path))
-    return path_in_root
+    return os.path.join(PROJECT_ROOT_DIR, os.path.basename(input_path))
 
 
 class GoogleDriveUploader:
@@ -82,10 +83,10 @@ class GoogleDriveUploader:
                 f"當前使用的 Python 直譯器：{sys.executable}\n"
                 f"【解決方案】\n"
                 f"1. （推薦）切換至已完整配置之 Python 3.12 環境：\n"
-                f"   & 'C:\\Users\\kevin\\AppData\\Local\\Programs\\Python\\Python312\\python.exe' drive/gdrive_uploader.py\n"
+                f"   & 'C:\\Users\\kevin\\AppData\\Local\\Programs\\Python\\Python312\\python.exe' 【Process】/drive/gdrive_uploader.py\n"
                 f"   或在 VS Code 按下 Ctrl+Shift+P -> 選擇 'Python: Select Interpreter' -> 切換為 Python 3.12。\n\n"
-                f"2. 若堅持使用當前 Python 3.14，請為其安裝套件：\n"
-                f"   & '{sys.executable}' -m pip install -r drive/requirements.txt\n"
+                f"2. 若堅持使用當前環境，請為其安裝套件：\n"
+                f"   & '{sys.executable}' -m pip install -r 【Process】/drive/requirements.txt\n"
             )
 
         # 智慧解析憑證與 Token 路徑
@@ -147,7 +148,7 @@ class GoogleDriveUploader:
                             "2. 建立專案並啟用 'Google Drive API'\n"
                             "3. 於「OAuth 同意畫面」建立 External 應用，並於「測試使用者」加入自己的 Google 帳號 Email\n"
                             "4. 於「憑證」中建立「OAuth 2.0 用戶端 ID」(應用程式類型選擇「桌面應用程式 Desktop App」)\n"
-                            "5. 下載 JSON 檔案並更名為 'credentials.json'，放置於 'drive/' 資料夾中。\n"
+                            "5. 下載 JSON 檔案並更名為 'credentials.json'，放置於 '【Process】/drive/' 資料夾中。\n"
                         )
 
                 print("\n" + "=" * 65)
@@ -267,12 +268,7 @@ class GoogleDriveUploader:
                     "size_mb": size_mb
                 }
 
-        # 2. 準備上傳中繼與分塊傳輸
-        file_metadata = {
-            'name': filename,
-            'parents': [target_folder_id]
-        }
-        
+        # 2. 準備分塊傳輸
         media = MediaFileUpload(
             local_path, 
             mimetype='application/octet-stream',
@@ -280,13 +276,26 @@ class GoogleDriveUploader:
             chunksize=5 * 1024 * 1024  # 5MB 分塊傳輸
         )
 
-        request = self.service.files().create(
-            body=file_metadata,
-            media_body=media,
-            fields='id, name, size, md5Checksum'
-        )
+        if existing_file:
+            request = self.service.files().update(
+                fileId=existing_file['id'],
+                media_body=media,
+                fields='id, name, size, md5Checksum'
+            )
+            action_label = "更新中"
+        else:
+            file_metadata = {
+                'name': filename,
+                'parents': [target_folder_id]
+            }
+            request = self.service.files().create(
+                body=file_metadata,
+                media_body=media,
+                fields='id, name, size, md5Checksum'
+            )
+            action_label = "上傳中"
 
-        print(f"  [上傳中] {filename} ({size_mb:.2f} MB)...", end="", flush=True)
+        print(f"  [{action_label}] {filename} ({size_mb:.2f} MB)...", end="", flush=True)
         response = None
         while response is None:
             status, response = request.next_chunk()
@@ -300,6 +309,124 @@ class GoogleDriveUploader:
             "file_id": file_id,
             "filename": filename,
             "size_mb": size_mb
+        }
+
+    def upload_process_outputs(
+        self,
+        date_tag: str,
+        outputs: Dict[str, Any],
+        best_fits_path: Optional[str] = None,
+        cache_dir: Optional[str] = None,
+        remote_root: str = "專題",
+        upload_best_fits: bool = True,
+        cleanup_fits: bool = True,
+        overwrite: bool = True,
+    ) -> Dict[str, Any]:
+        """
+        將單一觀測日之 Process 輸出檔與最佳原始 FITS 檔自動上傳至 Google Drive 對應目錄，
+        並於全部上傳成功後安全清理該日期之本地 fits_cache 暫存檔。
+        """
+        data_keys = ("csv_45px_path", "npy_45px_path", "csv_32px_path", "npy_32px_path")
+        image_keys = ("overlay_32px_path", "overlay_45px_path", "comparison_path")
+
+        data_paths = [
+            outputs[k] for k in data_keys
+            if outputs and k in outputs and outputs[k] and os.path.exists(outputs[k])
+        ]
+        image_paths = [
+            outputs[k] for k in image_keys
+            if outputs and k in outputs and outputs[k] and os.path.exists(outputs[k])
+        ]
+        fits_paths = (
+            [best_fits_path]
+            if upload_best_fits and best_fits_path and os.path.exists(best_fits_path)
+            else []
+        )
+
+        upload_groups = [
+            (f"{remote_root}/process.export/{date_tag}/process.data", data_paths),
+            (f"{remote_root}/process.export/{date_tag}/process.image", image_paths),
+            (f"{remote_root}/原始檔", fits_paths),
+        ]
+
+        uploaded_list: List[Dict[str, Any]] = []
+        skipped_list: List[Dict[str, Any]] = []
+        failed_list: List[Dict[str, Any]] = []
+        deleted_list: List[str] = []
+
+        print("\n" + "=" * 70)
+        print(f"  Google Drive 管線輸出自動同步 ({date_tag})")
+        print("=" * 70)
+
+        for remote_folder, local_paths in upload_groups:
+            if not local_paths:
+                continue
+            try:
+                folder_id = self.resolve_folder_path(remote_folder)
+            except Exception as e:
+                print(f"  [錯誤] 無法建立或存取遠端目錄 '{remote_folder}': {e}")
+                for local_path in local_paths:
+                    failed_list.append({"path": local_path, "error": str(e)})
+                continue
+
+            for local_path in local_paths:
+                try:
+                    res = self.upload_single_file(
+                        local_path,
+                        target_folder_id=folder_id,
+                        overwrite=overwrite,
+                    )
+                    item = {"path": local_path, "remote_folder": remote_folder, **res}
+                    if res.get("status") == "uploaded":
+                        uploaded_list.append(item)
+                    elif res.get("status") == "skipped":
+                        skipped_list.append(item)
+                    else:
+                        failed_list.append({
+                            "path": local_path,
+                            "error": f"Unexpected upload status: {res.get('status')}",
+                        })
+                except Exception as e:
+                    print(f"  [上傳失敗] {local_path}: {e}")
+                    failed_list.append({"path": local_path, "error": str(e)})
+
+        all_ok = len(failed_list) == 0
+
+        if cleanup_fits and all_ok:
+            target_cache_dir = (
+                resolve_smart_path(cache_dir, prefer_drive_dir=False)
+                if cache_dir
+                else os.path.join(PROJECT_ROOT_DIR, "fits_cache")
+            )
+            if os.path.isdir(target_cache_dir):
+                pattern = f"{date_tag}*.fits*"
+                for fname in sorted(os.listdir(target_cache_dir)):
+                    if fnmatch.fnmatch(fname, pattern):
+                        fpath = os.path.join(target_cache_dir, fname)
+                        if os.path.isfile(fpath):
+                            try:
+                                os.remove(fpath)
+                                deleted_list.append(fpath)
+                                print(f"  [本地清理] 已刪除本地 FITS 快取: {fname}")
+                            except Exception as e:
+                                print(f"  [本地清理警告] 無法刪除 {fname}: {e}")
+        elif cleanup_fits and not all_ok:
+            print(f"  [安全保護] 本次共有 {len(failed_list)} 個檔案上傳失敗，保留本地 FITS 快取不予刪除。")
+
+        print("=" * 70)
+        print(
+            f"  [同步結果] 上傳: {len(uploaded_list)}, 跳過: {len(skipped_list)}, "
+            f"失敗: {len(failed_list)}, 清理 FITS: {len(deleted_list)}"
+        )
+        print("=" * 70 + "\n")
+
+        return {
+            "date_tag": date_tag,
+            "uploaded": uploaded_list,
+            "skipped": skipped_list,
+            "failed": failed_list,
+            "deleted_fits": deleted_list,
+            "all_ok": all_ok,
         }
 
     def upload_fits_cache(self, 

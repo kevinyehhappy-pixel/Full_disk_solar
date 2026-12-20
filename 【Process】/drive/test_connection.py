@@ -1,5 +1,5 @@
 """
-drive/test_connection.py
+【Process】/drive/test_connection.py
 測試 Google Drive 連線與目錄結構檢測腳本
 用於確認：
 1. OAuth 2.0 登入與 token.json 是否有效。
@@ -10,18 +10,18 @@ drive/test_connection.py
 import sys
 import os
 
-# 確保可正確匯入 gdrive_uploader
+# 確保可正確匯入 gdrive_uploader (位於 【Process】/drive/)
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
-root_dir = os.path.dirname(current_dir)
+process_dir = os.path.dirname(current_dir)
+if process_dir not in sys.path:
+    sys.path.insert(0, process_dir)
+root_dir = os.path.dirname(process_dir)
 if root_dir not in sys.path:
     sys.path.insert(0, root_dir)
 
-try:
-    from drive.gdrive_uploader import GoogleDriveUploader
-except ImportError:
-    from gdrive_uploader import GoogleDriveUploader
+from gdrive_uploader import GoogleDriveUploader
 
 
 def test_drive():

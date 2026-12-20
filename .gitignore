@@ -1,4 +1,7 @@
 # Google OAuth Credentials & Tokens (CRITICAL SECURITY)
+【Process】/drive/credentials.json
+【Process】/drive/token.json
+【Process】/drive/*.json.json
 drive/credentials.json
 drive/credentials.json.json
 drive/token.json
