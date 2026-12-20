@@ -8,6 +8,7 @@ drive/token.json
 credentials.json
 token.json
 *.json.json
+client_secret*.json
 
 # FITS astronomical data cache
 fits_cache/
