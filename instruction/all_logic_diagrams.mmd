@@ -1,38 +1,33 @@
 %% =====================================================================
 %% 太陽全日面 H-alpha 分析管線系統完整 Mermaid 邏輯與流程圖彙整
+%% (對應 Process 五階段完整架構：Class 1 ~ Class 4 + float32 臨邊昏暗 + Drive 自動同步 + Analyze)
 %% =====================================================================
 
-%% ---------------------------------------------------------------------
-%% 一、 全系統端到端宏觀數據流圖 (Macro Dataflow Pipeline)
-%% ---------------------------------------------------------------------
 flowchart TD
-    subgraph DataIngestion["【階段一：資料取得與預處理】"]
-        Raw["使用者指定觀測時段 (UTC)"] --> C1["【Class 1: SolarSunPyIngestor】<br/>• SunPy Fido 聯網搜尋 GONG 全日面<br/>• 拉普拉斯銳利度評分 Var(∇²I)<br/>• 挑選最佳影幀並標準化 (1024x1024)"]
-        C1 --> C2["【Class 2: SolarDiskCalibrator】<br/>• FITS WCS / 幾何矩雙軌日輪定標 (xc, yc, R)<br/>• CLAHE 局部對比增強 (消除邊緣昏暗)<br/>• 四向 16px 滑動重疊切割 (stride=16, 50% 重疊)<br/>• 生成 8,411 個 32x32 基礎方格與物理尺度 (km)"]
+    subgraph Stage1["【Stage 1 — Class 1: SolarSunPyIngestor】"]
+        Raw["使用者指定觀測時段 / 批次參數<br/>(--start/--end, --dates, --monthly-start)"] --> C1["【Class 1: SolarSunPyIngestor】<br/>• 本機 fits_cache 快取優先 / SunPy Fido + NSO GONG 雙軌檢索<br/>• 解析度 >= 1024x1024 與有效盤面佔比 >= 20% 過濾<br/>• Laplacian 銳利度評分 Var(Laplacian) 選出最佳幀<br/>• np.flipud 北極朝上，輸出 uint8 gray_img 與含 raw_float32 + WCS 之 meta_dict"]
     end
 
-    subgraph TensorEngine["【階段二：二階自適應多尺度張量分析】"]
-        C2 --> C3A["【Class 3: 第一階段 (32px 粗分析)】<br/>• Sobel 空間偏導 Ix, Iy (全圖計算一次)<br/>• 二階結構張量 Jxx, Jyy, Jxy 求解<br/>• 判定 Coherence >= 0.025: 4,445 筆合格保留"]
-        C3A -- "Coherence < 0.025 (3,966 筆待拯救)" --> C2Refine["【Class 2: 自適應四叉樹細分器】<br/>• 回溯細分為 4 個 16x16 子方格<br/>• 座標去重生成 6,589 個 16x16 方格"]
-        C2Refine --> C3B["【Class 3: 第二階段 (16px 細分重算)】<br/>• 直接復用 Ix, Iy 切片重算張量<br/>• 4,703 筆成功拯救保留 (patch_size=16)<br/>• 1,886 筆確認平坦噪訊【終極丟棄】"]
-        C3A --> C3Merge["【多尺度特徵彙整】<br/>合併為 9,148 筆多尺度數值矩陣 (N, 10)<br/>換算 Stonyhurst 經緯度與真實球面方位角"]
-        C3B --> C3Merge
+    subgraph Stage2["【Stage 2 — Class 2: SolarDiskCalibrator】"]
+        C1 --> C2A["【雙軌幾何定標】calibrate_geometry<br/>• 優先解析 FITS WCS (xc, yc, R, b0_deg)，缺失回退形態學 + moments<br/>• 計算盤心物理比例尺 s0 = 695,700 / R (km/px)"]
+        C2A --> C2LD["【臨邊昏暗修正】correct_limb_darkening (float32 物理平場)<br/>• 計算餘弦視角 μ = sqrt(1 - (r/R)²)<br/>• 50 環帶中位數擬合 2 階多項式 I_LD(μ) = c0 + c1·μ + c2·μ²<br/>• 於 float32 精度執行 I_raw / I_LD(μ) 平場除算輸出 flat_rel 與 flat_img<br/>• 無 FITS 原值時自動回退 uint8 執行"]
+        C2LD --> C2B["【增強降噪與雙尺度切割】<br/>• 溫和 CLAHE (clipLimit=3.0, 8x8) + 3x3 高斯降噪 (enhanced_img, blurred_img)<br/>• 有效日面 r <= 0.92R 雙尺度重疊切割 (45x45 stride=22 / 32x32 stride=16)<br/>• 代入 B0 傾角校正各區真實物理尺寸 (km / km²)"]
     end
 
-    subgraph ProcessExport["【階段三：核心輸出與渲染】"]
-        C3Merge --> C4["【Class 4: SolarResultExporter】<br/>• 輸出 CSV & NPY 檔案至 process.export/process.data/<br/>• 繪製 9,148 條自適應長度彩色走向向量<br/>• 保存全盤疊加圖至 process.export/process.image/"]
+    subgraph Stage3["【Stage 3 — Class 3: SolarStructureTensorAnalyzer】"]
+        C2B --> C3["【雙尺度二階結構張量分析】<br/>• 全圖 Sobel 空間偏導 (Ix, Iy, ksize=3) 一次性計算共用<br/>• 分別對 45x45 與 32x32 構建結構張量 (Jxx, Jyy, Jxy) 與特徵值 λ1 >= λ2<br/>• 同調度過濾 C = ((λ1-λ2)/(λ1+λ2+ε))² >= 0.025<br/>• B0 球面經緯度 (solar_lat, solar_lon) 與逆雅可比方位角反演 (surface_azimuth_deg)<br/>• 輸出雙尺度 (N, 10) 特徵矩陣 (45px / 32px / combined)"]
     end
 
-    subgraph AnalyzeModule["【階段四：事後專項物理分析】"]
-        C4 --> Post["【Analyze 專項分析引擎 (run_all_results.py)】"]
-        Post --> Wind["【風花圖 (direction_histogram.py)】<br/>緯度分帶雙向極座標風花圖<br/>輸出: analyze.export/direction_analysis/"]
-        Post --> Ana1["【專項一：緯度對方向】<br/>倍角向量統計 (2θ) 與集中度 R_θ<br/>輸出: analyze.export/analyze.image/"]
-        Post --> Ana2["【專項二：緯度對亮度】<br/>(Z_I, C) 相空間三元分流 (暗條/黑子/譜斑)<br/>輸出: analyze.export/analyze.image/"]
-        Post --> Ana3["【專項三：南北半球對稱性】<br/>南北數量/能量不對稱指數與喬伊定律<br/>輸出: analyze.export/analyze.image/"]
-        Post --> Ana4["【專項四：二維展開日面拓撲圖】<br/>Stonyhurst 經緯展開同調/反差向量場<br/>輸出: analyze.export/analyze.image/"]
-        Post --> Summary["輸出結構化報告至 analyze.export/analyze.data/"]
+    subgraph Stage4["【Stage 4 — Class 4: SolarResultExporter】"]
+        C3 --> C4["【雙尺度資料匯出與視覺化渲染】<br/>• 匯出 4 份資料檔 (45px / 32px .csv & .npy) 至 process.export/<YYYYMMDD>/process.data/<br/>• HSV 走向向量疊加 (線長正比於 patch_size * C^0.4) + 綠色日輪圓 + 左上資訊框<br/>• 匯出 3 份影像檔 (*_overlay_32px.png, *_overlay_45px.png, *_comparison.png) 至 process.image/"]
     end
 
-    subgraph CloudBackup["【階段五：雲端同步備份】"]
-        Raw --> Drive["【Google Drive 備份模組 (gdrive_uploader.py)】<br/>• OAuth 2.0 桌面授權 (token.json 自動刷新)<br/>• 自動定位建立『專題/原始檔』<br/>• 智慧比對防重複 + 斷點續傳"]
+    subgraph Stage5["【Stage 5 — 自動雲端同步 (drive/gdrive_uploader.py)】"]
+        C4 --> Drive["【Google Drive 自動上傳與安全清理】upload_process_outputs<br/>• Class 4 完成後自動觸發 (批次模式單次 OAuth 共用，可選 --no-upload)<br/>• 上傳 4 份資料檔 + 3 份影像檔至 專題/process.export/<YYYYMMDD>/ (同名 files().update() 原地更新)<br/>• 上傳 1 份最佳 FITS 至 專題/原始檔/ (可選 --no-upload-fits)<br/>• 永遠保留本機 process.export/；全部上傳成功後安全清理該日 fits_cache/ (可選 --keep-fits)"]
+    end
+
+    subgraph AnalyzeModule["【下游階段 — Analyze 事後專項物理分析 (可選 --process-only 略過)】"]
+        Drive --> Post["【Analyze 專項分析引擎 (run_all_results.py)】"]
+        Post --> Wind["【風花圖 (direction_histogram.py)】<br/>輸出: analyze.export/direction_analysis/"]
+        Post --> Ana1["【專項 1~5】緯度對方向 / 亮度 / 南北對稱性 / 二維日面拓撲圖<br/>輸出: analyze.export/analyze.image/ 與 analyze.data/"]
     end

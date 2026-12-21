@@ -206,7 +206,7 @@ class SolarSunPyIngestor:
 
         # 數值清洗：移除 NaN 與暗電流偏差
         clean_data = np.nan_to_num(raw_data, nan=0.0)
-        clean_data = np.clip(clean_data, 0, None)
+        clean_data = np.clip(clean_data, 0.0, None).astype(np.float32, copy=False)
         
         # 動態範圍標準化為 uint8 [0, 255]
         gray = cv2.normalize(clean_data, None, 0, 255, cv2.NORM_MINMAX).astype(np.uint8)
@@ -214,6 +214,9 @@ class SolarSunPyIngestor:
         # 垂直翻轉對齊傳統天文可視化方向 (太陽北極朝上)
         if self.is_flipped_vertically:
             gray = np.flipud(gray)
+            clean_oriented = np.ascontiguousarray(np.flipud(clean_data), dtype=np.float32)
+        else:
+            clean_oriented = np.ascontiguousarray(clean_data, dtype=np.float32)
 
         # 透過 SunPy Map 嚴謹換算日心與像素半徑
         meta = self.best_map.meta
@@ -243,6 +246,7 @@ class SolarSunPyIngestor:
             "clarity_score": self.clarity_score,
             "image_shape": (H, W),
             "is_flipped": self.is_flipped_vertically,
+            "raw_float32": clean_oriented,
             "crpix1": crpix1,
             "crpix2": crpix2,
             "rsun_px": radius_px,

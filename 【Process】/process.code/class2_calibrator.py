@@ -47,6 +47,9 @@ class SolarDiskCalibrator:
         self.s0_km_per_px = 0.0
         self.calibration_source = "Unknown"
         self.patches: List[Dict] = []
+        self.flat_rel: Optional[np.ndarray] = None
+        self.ld_coeffs: Optional[np.ndarray] = None
+        self.ld_stats: Dict = {}
 
     def calibrate_geometry(self, gray_img: np.ndarray, meta_dict: Optional[dict] = None) -> Tuple[float, float, float]:
         """
@@ -132,16 +135,23 @@ class SolarDiskCalibrator:
         return self.xc, self.yc, self.radius, self.b0_deg
 
     def correct_limb_darkening(self, gray_img: np.ndarray,
+                               raw_float32: Optional[np.ndarray] = None,
                                n_bins: int = 50,
                                poly_deg: int = 2,
                                valid_radius_ratio: float = 0.98) -> np.ndarray:
         """
         臨邊昏暗徑向物理模型擬合與除算 (Radial Limb Darkening Correction):
         1. 依定標日心 (xc, yc) 與半徑 R 計算各像素餘弦視角 μ = sqrt(1 - (r/R)²)。
-        2. 以同心圓環帶中位數抑制黑子與譜斑干擾，擬合徑向多項式背景模型 I_LD(μ)。
-        3. 執行物理平場除算 I_flat = (I_raw / I_LD(μ)) * I_center_ref，消除邊緣昏暗並維持 [0, 255]。
+        2. 優先於原始 float32 物理陣列上以同心圓環帶中位數抑制黑子與譜斑干擾，
+           擬合徑向多項式背景模型 I_LD(μ) = c_0 + c_1 μ + c_2 μ² (無 float32 時回退至 uint8)。
+        3. 執行物理平場除算 flat_rel = I_src / I_LD(μ) (寧靜日面 ≈ 1.0，盤外為 0.0)，
+           再映射至 uint8 [0, 255] 以供後續 CLAHE 與結構張量分析。
         :return: flat_img (uint8, 0~255)
         """
+        self.flat_rel = None
+        self.ld_coeffs = None
+        self.ld_stats = {}
+
         if self.radius <= 0:
             print("[Class 2 臨邊昏暗提示] 尚未完成日輪半徑定標，略過臨邊昏暗除算。")
             return gray_img.copy()
@@ -151,18 +161,36 @@ class SolarDiskCalibrator:
         r_norm = np.sqrt((xx - self.xc) ** 2 + (yy - self.yc) ** 2) / self.radius
         mu = np.sqrt(np.clip(1.0 - r_norm ** 2, 0.0, 1.0))
 
+        # 優先使用原始 float32 物理數據 (避免 8-bit 預量化精度損失)；否則回退至 uint8
+        use_float32 = (
+            raw_float32 is not None
+            and hasattr(raw_float32, "shape")
+            and raw_float32.shape == gray_img.shape
+        )
+        if use_float32:
+            src_f = np.nan_to_num(
+                np.asarray(raw_float32, dtype=np.float32),
+                nan=0.0, posinf=0.0, neginf=0.0
+            )
+            src_f = np.clip(src_f, 0.0, None)
+            input_dtype = "float32"
+            min_valid_intensity = 1e-6
+        else:
+            src_f = gray_img.astype(np.float32)
+            input_dtype = "uint8"
+            min_valid_intensity = 1.0
+
         # 1. 同心圓環帶中位數取樣 (避免活動區黑子/譜斑拉偏背景擬合)
         bin_edges = np.linspace(0.0, valid_radius_ratio, n_bins + 1)
         bin_mu = []
         bin_med = []
-        img_f = gray_img.astype(np.float32)
 
         for i in range(n_bins):
             mask = (r_norm >= bin_edges[i]) & (r_norm < bin_edges[i + 1])
             if np.count_nonzero(mask) < 20:
                 continue
-            med_val = float(np.median(img_f[mask]))
-            if med_val <= 1.0:
+            med_val = float(np.median(src_f[mask]))
+            if med_val <= min_valid_intensity:
                 continue
             r_mid = 0.5 * (bin_edges[i] + bin_edges[i + 1])
             bin_mu.append(float(np.sqrt(max(1.0 - r_mid ** 2, 0.0))))
@@ -175,24 +203,53 @@ class SolarDiskCalibrator:
         # 2. 擬合 I_LD(μ) 多項式模型
         coeffs = np.polyfit(np.array(bin_mu), np.array(bin_med), deg=poly_deg)
         ref_val = float(np.polyval(coeffs, 1.0))
-        if ref_val <= 1.0:
+        if ref_val <= min_valid_intensity:
             ref_val = float(np.median(bin_med))
 
-        # 3. 對有效日盤內像素執行物理平場除算 (盤外保持 0)
+        # 3. 對有效日盤內像素執行相對物理平場除算 (寧靜日面 ≈ 1.0，盤外保持 0.0)
         disk_mask = r_norm <= min(valid_radius_ratio + 0.01, 0.995)
         model_full = np.polyval(coeffs, mu).astype(np.float32)
-        safe_model = np.maximum(model_full, max(1.0, ref_val * 0.1))
+        safe_model = np.maximum(model_full, max(min_valid_intensity, ref_val * 0.1))
 
-        flat_f = np.zeros_like(img_f, dtype=np.float32)
-        flat_f[disk_mask] = (img_f[disk_mask] / safe_model[disk_mask]) * ref_val
-        flat_img = np.clip(flat_f, 0.0, 255.0).astype(np.uint8)
+        flat_rel = np.zeros_like(src_f, dtype=np.float32)
+        flat_rel[disk_mask] = src_f[disk_mask] / safe_model[disk_mask]
+        self.flat_rel = flat_rel
+        self.ld_coeffs = coeffs
 
-        # 計算校正前後中心 (r<=0.2R) 與邊緣 (0.80R~0.90R) 中位數比值供驗證
+        # 4. 映射至 uint8 [0, 255]
+        if use_float32:
+            scale_ref = 180.0
+            flat_img = np.clip(flat_rel * scale_ref, 0.0, 255.0).astype(np.uint8)
+        else:
+            flat_img = np.clip(flat_rel * ref_val, 0.0, 255.0).astype(np.uint8)
+
+        # 5. 計算校正前後中心 (r<=0.20R) 與邊緣 (0.80R~0.90R) 中位數比值供驗證
         c_mask = r_norm <= 0.20
         l_mask = (r_norm >= 0.80) & (r_norm <= 0.90)
-        ratio_before = float(np.median(img_f[l_mask]) / max(np.median(img_f[c_mask]), 1e-6)) * 100.0
-        ratio_after = float(np.median(flat_img[l_mask]) / max(np.median(flat_img[c_mask]), 1e-6)) * 100.0
-        print(f"[Class 2 臨邊昏暗校正] 徑向模型擬合完成 (deg={poly_deg}, 盤心基準: {ref_val:.1f}) | 邊緣/中心亮度比: {ratio_before:.1f}% -> {ratio_after:.1f}%")
+        if np.any(c_mask) and np.any(l_mask):
+            ratio_before = float(
+                np.median(src_f[l_mask]) / max(float(np.median(src_f[c_mask])), 1e-6)
+            ) * 100.0
+            ratio_after = float(
+                np.median(flat_img[l_mask]) / max(float(np.median(flat_img[c_mask])), 1e-6)
+            ) * 100.0
+        else:
+            ratio_before = 0.0
+            ratio_after = 0.0
+
+        self.ld_stats = {
+            "input_dtype": input_dtype,
+            "poly_deg": poly_deg,
+            "ref_val": ref_val,
+            "ratio_before_pct": ratio_before,
+            "ratio_after_pct": ratio_after,
+            "coeffs": coeffs.tolist(),
+        }
+        print(
+            f"[Class 2 臨邊昏暗校正] 徑向模型擬合完成 "
+            f"(input={input_dtype}, deg={poly_deg}, 盤心基準: {ref_val:.2f}) | "
+            f"邊緣/中心亮度比: {ratio_before:.1f}% -> {ratio_after:.1f}%"
+        )
 
         return flat_img
 
@@ -438,7 +495,8 @@ class SolarDiskCalibrator:
         :return: (enhanced_img, blurred_img, (xc, yc, radius, b0_deg), patches)
         """
         xc, yc, R, b0_deg = self.calibrate_geometry(gray_img, meta_dict)
-        flat_img = self.correct_limb_darkening(gray_img)
+        raw_float32 = meta_dict.get("raw_float32") if meta_dict else None
+        flat_img = self.correct_limb_darkening(gray_img, raw_float32=raw_float32)
         enhanced, blurred = self.apply_clahe_enhancement(flat_img)
         patches = self.generate_patches(flat_img, enhanced, blurred)
         return enhanced, blurred, (xc, yc, R, b0_deg), patches
