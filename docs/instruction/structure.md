@@ -11,26 +11,29 @@
 ```
 whole_disk_ana/
 ├── 【Process】/
+│   ├── drive/                 # Google Drive 自動同步與上傳模組 (gdrive_uploader.py, test_connection.py, credentials.json, token.json)
 │   ├── process.code/          # 四大核心處理代碼 (Class 1 ~ 4 & main.py)
-│   └── process.export/        # 核心張量特徵與影像輸出
-│       ├── process.data/      # *_features.csv, *_features.npy
-│       └── process.image/     # *_overlay.png, *_comparison.png
+│   └── process.export/        # 核心張量特徵與影像輸出 (依日期 <YYYYMMDD>/ 分層)
+│       └── <YYYYMMDD>/
+│           ├── process.data/  # *_features_*.csv, *_features_*.npy
+│           └── process.image/ # *_overlay_*.png, *_comparison.png
 ├── 【Analyze】/
-<<<<<<< HEAD
-│   ├── analyze.code/          # 事後統計分析與圖表代碼 (專項分析 1~4、風花圖等)
+│   ├── README.md              # 模組導覽、功能分類、執行入口與撰寫者對照表
+│   ├── analyze.code/          # 事後統計分析與視覺化程式碼 (依功能分組)
+│   │   ├── pipeline/          # 自動化專項分析管線 (分析 1~5 & run_all_results.py)
+│   │   ├── orientation/       # 經緯度進階軸向圓周統計 (orientation_statistics.py)
+│   │   ├── coherence_roi/     # Coherence 人工框選與三類別比較 GUI/CLI 工具組
+│   │   ├── brightness_fits/   # 原始 FITS 亮度比較與鄰邊昏暗校正 GUI
+│   │   ├── shared/            # 共用影像座標拾取與 32px 方格框選元件
+│   │   ├── analysis1_lat_orientation.py  # 向後相容轉接檔
+│   │   └── direction_histogram.py        # 向後相容轉接檔
 │   └── analyze.export/        # 事後統計分析專屬輸出
-│       ├── analyze.data/      # 專項分析報表 CSV, *_analysis_report.md
-│       ├── analyze.image/     # 專項分析圖表 1~4 PNG, 演算法邏輯圖 PNG
-│       └── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt
-=======
-│   ├── analyze.code/          # 事後統計分析與圖表代碼 (專項分析一：風花圖 direction、專項分析二：緯度對亮度、專項分析三：南北半球對稱性、專項分析四：2D拓撲展開)
-│   └── analyze.export/        # 事後統計分析專屬輸出
-│       ├── analyze.data/      # 專項分析報表 CSV, *_analysis_report.md
-│       ├── analyze.image/     # 專項分析圖表 1~4 PNG (含風花圖), 演算法邏輯圖 PNG
-│       └── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt (相容性鏡像目錄)
->>>>>>> 531c4a0ef49a08eaf3a1ab4c92f9e5374978bff7
-├── drive/                     # Google Drive 備份與上傳模組
-├── fits_cache/                # 本地 FITS 暫存快取
+│       ├── analyze.data/      # 專項分析報表 CSV, 3D HTML, *_analysis_report.md
+│       ├── analyze.image/     # 專項分析圖表 1~5 PNG, 演算法邏輯圖 PNG
+│       ├── direction_analysis/# 風花圖 PNG, CSV, 統計摘要 txt (相容性鏡像目錄)
+│       ├── coherence_scatter/ # Coherence 散佈圖測試與範例輸出
+│       └── orientation_statistics/ # 經緯度軸向統計 CSV, TXT 與摘要圖
+├── fits_cache/                # 本地 FITS 暫存快取 (上傳成功後依設定自動清理當日暫存)
 └── instruction/               # 演算法與架構文件 (含 FITS 定標、CLAHE、SLOPE 等說明)
 ```
 
@@ -71,13 +74,13 @@ whole_disk_ana/
 
 ### 4. `SolarResultExporter` (`class4_export.py`)
 * **主要職責**：
-  * **多維特徵導出**：將全盤方格資訊打包為 $(N, 10)$ 數值陣列，分別導出為 `.npy` 二進位檔與 `.csv` 逗號分隔檔至 `【Process】/process.export/process.data/` 目錄。
+  * **多維特徵導出**：將全盤方格資訊打包為 $(N, 10)$ 數值陣列，分別導出為 `.npy` 二進位檔與 `.csv` 逗號分隔檔至 `【Process】/process.export/<YYYYMMDD>/process.data/` 目錄。
   * **動態向量疊加渲染**：
     * 向量長度隨同調度動態調變：$L \propto C^{0.4}$。
     * 向量顏色依走向角 $\theta$ 對應 HSV 色彩空間進行全色譜映射。
     * 在影像上疊加日輪邊界綠色圓圈與方格中心點標註。
   * **儲存與互動顯示**：
-    * 將渲染疊加圖存入 `【Process】/process.export/process.image/{base_name}_overlay.png`。
+    * 將渲染疊加圖存入 `【Process】/process.export/<YYYYMMDD>/process.image/{base_name}_overlay.png`。
     * 每次管線執行完畢後，自動呼叫 `matplotlib.pyplot` 彈出對比視窗，直觀呈現分析成果。
 
 ---
@@ -109,16 +112,34 @@ whole_disk_ana/
         │
         ▼ (步驟 4)
 【Class 4: SolarResultExporter】
-  • 寫入 【Process】/process.export/process.data/*.csv 與 *.npy
+  • 寫入 【Process】/process.export/<YYYYMMDD>/process.data/*.csv 與 *.npy
   • 渲染角度-同調度彩色對稱線段
-  • 輸出影像至 【Process】/process.export/process.image/*.png
-  • 呼叫 plt.show() 展示可視化檢驗視窗
+  • 輸出影像至 【Process】/process.export/<YYYYMMDD>/process.image/*.png
+  • 呼叫 plt.show() 展示可視化檢驗視窗 (若無 --no-gui)
         │
-        ▼ (步驟 5)
+        ▼ (自動雲端同步 — 可透過 --no-upload 關閉)
+【Google Drive Sync: drive/gdrive_uploader.py (upload_process_outputs)】
+  • 批次模式下預先於迴圈外完成一次 OAuth 認證，跨月份重複使用
+  • 上傳 process.data/*_features_*.csv/.npy 至 Google Drive: 專題/process.export/<YYYYMMDD>/process.data/
+  • 上傳 process.image/*_overlay_*.png, *_comparison.png 至 Google Drive: 專題/process.export/<YYYYMMDD>/process.image/
+  • 上傳挑選出的 1 個最佳 FITS 檔至 Google Drive: 專題/原始檔/ (除非指定 --no-upload-fits)
+  • 雲端同名檔案透過 files().update() 原地更新，避免重跑產生重複檔名
+  • 本地 【Process】/process.export/<YYYYMMDD>/ 永遠保留；僅於全部上傳成功後安全刪除當日 fits_cache/<YYYYMMDD>*.fits* (除非指定 --keep-fits)
+        │
+        ▼ (步驟 5 — 若設定 --process-only 則略過)
 【Analyze 後處理專項分析模組】
   • 輸出專項分析報告與統計圖表至 【Analyze】/analyze.export/analyze.data/ 與 analyze.image/
   • 輸出風花圖至 【Analyze】/analyze.export/direction_analysis/
 ```
+
+### 常用 CLI 批次與自動同步參數 (`【Process】/process.code/main.py`)
+* `--monthly-start YYYY-MM`：指定批次起始月份（例如 `2024-01`），依序展開多月目標日期（自動對月末日期做當月天數夾擠）。
+* `--months N`：設定 `--monthly-start` 連續執行的月份數（預設 `11` 個月）。
+* `--day D`：指定每月抽樣日期號數（預設 `15` 號）。
+* `--keep-fits`：上傳成功後保留本地 `fits_cache/<YYYYMMDD>*.fits*` 暫存檔（預設會自動刪除當日快取以節省硬碟空間）。
+* `--no-upload`：關閉步驟 4 後自動呼叫 `upload_process_outputs()` 的 Google Drive 上傳流程。
+* `--no-upload-fits`：僅上傳 `process.data/` 與 `process.image/`，不上傳最佳原始 FITS 檔至 `專題/原始檔/`。
+* `--process-only`：僅執行 Class 1 ~ 4（與雲端同步），略過步驟 5 `【Analyze】` 後處理統計分析。
 
 ---
 

@@ -10,7 +10,7 @@ drive/test_connection.py
 import sys
 import os
 
-# 確保可正確匯入 gdrive_uploader
+# 確保可正確匯入 gdrive_uploader (位於 drive/)
 current_dir = os.path.dirname(os.path.abspath(__file__))
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
@@ -18,10 +18,7 @@ src_dir = os.path.dirname(current_dir)
 if src_dir not in sys.path:
     sys.path.insert(0, src_dir)
 
-try:
-    from drive.gdrive_uploader import GoogleDriveUploader
-except ImportError:
-    from gdrive_uploader import GoogleDriveUploader
+from gdrive_uploader import GoogleDriveUploader
 
 
 def test_drive():

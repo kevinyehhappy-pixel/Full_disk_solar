@@ -1,23 +1,40 @@
 flowchart TD
-    Start["1. 啟動 GoogleDriveUploader (gdrive_uploader.py)"] --> Auth{"2. 檢查本地 token.json 狀態?"}
-    
-    Auth -- "存在且有效" --> Ready["獲取 Google Drive 官方 API Client"]
+    Start["1. 【Process】/process.code/main.py 啟動管線<br/>(除非指定 --no-upload；批次模式於迴圈前預先完成一次 OAuth 認證)"] --> Init["2. 初始化 drive/gdrive_uploader.py (GoogleDriveUploader)"]
+    Init --> Auth{"3. 檢查 drive/token.json 狀態?"}
+
+    Auth -- "存在且有效" --> Ready["獲取 Google Drive 官方 API Client<br/>(整個批次僅需認證一次，跨月份共用)"]
     Auth -- "過期但具 refresh_token" --> Refresh["自動在背景向 Google 靜默刷新 Token"] --> Ready
-    Auth -- "不存在 (首次登入)" --> OAuth["3. 讀取 credentials.json 啟動本機伺服器<br/>彈出預設瀏覽器進行 Google OAuth 2.0 授權登入"]
+    Auth -- "不存在 (首次登入)" --> OAuth["讀取 drive/credentials.json<br/>啟動本機伺服器進行 Google OAuth 2.0 授權登入"]
     OAuth --> Consent["使用者於瀏覽器完成登入並允許 Google Drive 存取權限"]
-    Consent --> GenToken["授權成功，自動在本地 drive/ 生成 token.json (免重複登入)"] --> Ready
-    
-    Ready --> FindFolder{"4. 雲端搜尋是否存在目標目錄『專題/原始檔』?"}
-    FindFolder -- "不存在" --> Mkdir["遞迴呼叫 Drive API 自動新建『專題』與『原始檔』資料夾"] --> ScanCache
-    FindFolder -- "已存在" --> ScanCache["5. 掃描本地 fits_cache/ 目錄內所有 *.fits, *.fits.fz 檔案"]
-    
-    ScanCache --> Dedup{"6. 智慧防重複比對 (Deduplication)<br/>逐檔比對雲端既有檔案之檔名與檔案大小"}
-    Dedup -- "已存在同名且同大小" --> Skip["【跳過上傳】節省頻寬與時間"]
-    Dedup -- "雲端尚無此檔案" --> ChunkUpload["7. 分塊斷點續傳 (Resumable Upload)<br/>以 5MB 串流分塊傳輸至雲端目標資料夾"]
-    
-    ChunkUpload --> CheckDelete{"8. 是否啟用 --delete-local 本機硬碟釋放參數?"}
-    CheckDelete -- "是" --> Purge["校驗成功後自動刪除本地 FITS 檔案，實現本地硬碟 0 空間佔用"]
-    CheckDelete -- "否" --> Next
-    Skip --> Next["9. 繼續處理下一個檔案直至所有快取檔案備份完畢"]
-    Purge --> Next
-    Next --> Done["備份作業完成，輸出處理總結日誌"]
+    Consent --> GenToken["授權成功，自動於 drive/ 生成 token.json"] --> Ready
+
+    Ready --> Class4["4. Class 1 ~ Class 4 核心運算與輸出完成後<br/>main.py 緊接自動呼叫 uploader.upload_process_outputs()"]
+
+    Class4 --> EnsureFolders["5. 自動搜尋或遞迴建立雲端目標目錄 (Option 1.A)：<br/>• Google Drive: 專題/process.export/<YYYYMMDD>/process.data/<br/>• Google Drive: 專題/process.export/<YYYYMMDD>/process.image/<br/>• Google Drive: 專題/原始檔/"]
+
+    EnsureFolders --> UploadData["process.data/*_features_*.csv / .npy<br/>→ Google Drive: 專題/process.export/<YYYYMMDD>/process.data/"]
+    EnsureFolders --> UploadImg["process.image/*_overlay_*.png, *_comparison.png<br/>→ Google Drive: 專題/process.export/<YYYYMMDD>/process.image/"]
+    EnsureFolders --> UploadFits["僅挑選出的 1 個最佳 FITS 檔案 (若未設 --no-upload-fits)<br/>→ Google Drive: 專題/原始檔/"]
+
+    UploadData --> Dedup{"6. 雲端同名檔案比對<br/>(upload_single_file)"}
+    UploadImg --> Dedup
+    UploadFits --> Dedup
+
+    Dedup -- "已存在且大小相符 (未啟用覆寫)" --> Skip["【跳過上傳】節省頻寬與時間"]
+    Dedup -- "已存在且需更新 (overwrite=True 或大小不同)" --> UpdateInPlace["呼叫 files().update() 原地更新內容<br/>(5MB 分塊傳輸，避免重跑產生重複檔名)"]
+    Dedup -- "雲端尚無此檔案" --> ChunkCreate["呼叫 files().create() 分塊斷點續傳<br/>(5MB Resumable Upload 建立新檔)"]
+
+    Skip --> CheckAll
+    UpdateInPlace --> CheckAll
+    ChunkCreate --> CheckAll
+
+    CheckAll{"7. 本日全部預期上傳檔案皆成功 (all_ok=True, failed 為空)?"}
+    CheckAll -- "否 (有任一上傳失敗)" --> AbortClean["記錄 failed 清單並保留所有本地檔案<br/>絕不刪除任何 FITS 快取"]
+    CheckAll -- "是" --> CheckKeepFits{"8. 是否啟用 --keep-fits 參數?"}
+
+    CheckKeepFits -- "否 (預設自動清理)" --> CleanFits["僅安全刪除當日 fits_cache/<YYYYMMDD>*.fits*<br/>本地 【Process】/process.export/<YYYYMMDD>/ 永遠保留"]
+    CheckKeepFits -- "是 (--keep-fits)" --> KeepFits["保留 fits_cache/<YYYYMMDD>*.fits* 與本地 process.export/<YYYYMMDD>/"]
+
+    AbortClean --> Done["回傳上傳摘要至 outputs['gdrive_upload']，繼續 Step 5 或下一日期"]
+    CleanFits --> Done
+    KeepFits --> Done

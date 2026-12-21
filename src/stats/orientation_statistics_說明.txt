@@ -128,7 +128,7 @@ CSV 中的 nan 表示該分箱沒有足夠的有效方格可以計算相應統�
 
 若已有統計 CSV，只想重新繪圖，可在專案根目錄執行：
 
-  .\.venv\Scripts\python.exe "【Analyze】\analyze.code\orientation_statistics.py" "【Analyze】\analyze.export\orientation_statistics\<影像名稱>_orientation_statistics.csv"
+  .\.venv\Scripts\python.exe "【Analyze】\analyze.code\orientation\orientation_statistics.py" "【Analyze】\analyze.export\orientation_statistics\<影像名稱>_orientation_statistics.csv"
 
 八、限制與注意事項
 ------------------

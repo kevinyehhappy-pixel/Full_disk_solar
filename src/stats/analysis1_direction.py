@@ -18,10 +18,17 @@ plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicod
 plt.rcParams["axes.unicode_minus"] = False
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+<<<<<<<< HEAD:src/stats/analysis1_direction.py
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
 _DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.data")
 _DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.image")
 _DEFAULT_DIRECTION_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "direction_analysis")
+========
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
+_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.data")
+_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.image")
+_DEFAULT_DIRECTION_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "direction_analysis")
+>>>>>>>> origin/main:src/stats/pipeline/analysis1_direction.py
 
 
 class LatitudeDirectionAnalyzer:
