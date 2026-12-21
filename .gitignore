@@ -1,4 +1,5 @@
-# Google OAuth Credentials & Tokens (CRITICAL SECURITY)
+# Google Drive folder & OAuth Credentials / Tokens (CRITICAL SECURITY)
+drive/
 【Process】/drive/credentials.json
 【Process】/drive/token.json
 【Process】/drive/*.json.json
