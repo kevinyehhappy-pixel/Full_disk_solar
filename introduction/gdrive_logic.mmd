@@ -1,12 +1,12 @@
 flowchart TD
-    Start["1. 【Process】/process.code/main.py 啟動管線<br/>(除非指定 --no-upload；批次模式於迴圈前預先完成一次 OAuth 認證)"] --> Init["2. 初始化 【Process】/drive/gdrive_uploader.py (GoogleDriveUploader)"]
-    Init --> Auth{"3. 檢查 【Process】/drive/token.json 狀態?"}
+    Start["1. 【Process】/process.code/main.py 啟動管線<br/>(除非指定 --no-upload；批次模式於迴圈前預先完成一次 OAuth 認證)"] --> Init["2. 初始化 drive/gdrive_uploader.py (GoogleDriveUploader)"]
+    Init --> Auth{"3. 檢查 drive/token.json 狀態?"}
 
     Auth -- "存在且有效" --> Ready["獲取 Google Drive 官方 API Client<br/>(整個批次僅需認證一次，跨月份共用)"]
     Auth -- "過期但具 refresh_token" --> Refresh["自動在背景向 Google 靜默刷新 Token"] --> Ready
-    Auth -- "不存在 (首次登入)" --> OAuth["讀取 【Process】/drive/credentials.json<br/>啟動本機伺服器進行 Google OAuth 2.0 授權登入"]
+    Auth -- "不存在 (首次登入)" --> OAuth["讀取 drive/credentials.json<br/>啟動本機伺服器進行 Google OAuth 2.0 授權登入"]
     OAuth --> Consent["使用者於瀏覽器完成登入並允許 Google Drive 存取權限"]
-    Consent --> GenToken["授權成功，自動於 【Process】/drive/ 生成 token.json"] --> Ready
+    Consent --> GenToken["授權成功，自動於 drive/ 生成 token.json"] --> Ready
 
     Ready --> Class4["4. Class 1 ~ Class 4 核心運算與輸出完成後<br/>main.py 緊接自動呼叫 uploader.upload_process_outputs()"]
 

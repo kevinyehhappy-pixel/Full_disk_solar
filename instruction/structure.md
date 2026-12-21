@@ -118,7 +118,7 @@ whole_disk_ana/
   • 呼叫 plt.show() 展示可視化檢驗視窗 (若無 --no-gui)
         │
         ▼ (自動雲端同步 — 可透過 --no-upload 關閉)
-【Google Drive Sync: 【Process】/drive/gdrive_uploader.py (upload_process_outputs)】
+【Google Drive Sync: drive/gdrive_uploader.py (upload_process_outputs)】
   • 批次模式下預先於迴圈外完成一次 OAuth 認證，跨月份重複使用
   • 上傳 process.data/*_features_*.csv/.npy 至 Google Drive: 專題/process.export/<YYYYMMDD>/process.data/
   • 上傳 process.image/*_overlay_*.png, *_comparison.png 至 Google Drive: 專題/process.export/<YYYYMMDD>/process.image/

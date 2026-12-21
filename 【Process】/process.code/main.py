@@ -20,7 +20,7 @@ _ANALYZE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.code")
 if _ANALYZE_DIR not in sys.path:
     sys.path.insert(0, _ANALYZE_DIR)
 
-_DRIVE_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "drive")
+_DRIVE_DIR = os.path.join(_PROJECT_ROOT, "drive")
 if _DRIVE_DIR not in sys.path:
     sys.path.insert(0, _DRIVE_DIR)
 
@@ -45,7 +45,7 @@ def _create_uploader() -> Any:
     if GoogleDriveUploader is None:
         raise RuntimeError(
             "無法匯入 GoogleDriveUploader，請確認已安裝 Google Drive 相依套件 "
-            "(例如執行 `pip install -r 【Process】/drive/requirements.txt`)，"
+            "(例如執行 `pip install -r drive/requirements.txt`)，"
             f"或加上 `--no-upload` 略過雲端上傳。原始錯誤: {_GDRIVE_IMPORT_ERROR}"
         )
     return GoogleDriveUploader()
@@ -148,7 +148,10 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         disk_margin_ratio=disk_margin
     )
     xc, yc, R, b0_deg = calibrator.calibrate_geometry(gray_img, meta_dict)
-    flat_img = calibrator.correct_limb_darkening(gray_img)
+    flat_img = calibrator.correct_limb_darkening(
+        gray_img,
+        raw_float32=meta_dict.get("raw_float32")
+    )
     enhanced_img, blurred_img = calibrator.apply_clahe_enhancement(flat_img)
     geom = (xc, yc, R, b0_deg)
 
@@ -194,6 +197,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         base_name=base_name,
         show_gui=show_gui
     )
+    outputs["limb_darkening_stats"] = calibrator.ld_stats
 
     if auto_upload:
         print("\n>>> [雲端同步] 上傳 Process 輸出至 Google Drive...")
@@ -244,6 +248,13 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
 
     print("\n" + "=" * 70)
     print("  [完成] 全日面太陽分析與後處理統計管線運行成功！")
+    ld_stats = outputs.get("limb_darkening_stats") or {}
+    if ld_stats:
+        print(
+            f"  臨邊昏暗校正:         input={ld_stats.get('input_dtype')}, "
+            f"邊緣/中心亮度比 {ld_stats.get('ratio_before_pct', 0.0):.1f}% -> "
+            f"{ld_stats.get('ratio_after_pct', 0.0):.1f}%"
+        )
     print(f"  有效特徵總筆數: {len(results_arr)} 筆 (45px: {outputs['count_45']} 筆, 32px: {outputs['count_32']} 筆)")
     print(f"  .csv 特徵清單 (45px): {outputs['csv_45px_path']}")
     print(f"  .csv 特徵清單 (32px): {outputs['csv_32px_path']}")

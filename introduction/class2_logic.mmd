@@ -1,10 +1,10 @@
 flowchart TD
-    A["1. 接收標準灰階影像 gray_img 與中繼字典 meta_dict"] --> B{"2. 雙軌日輪幾何定標判定<br/>(FITS Header 中繼資料是否完整)?"}
+    A["1. 接收標準灰階影像 gray_img 與中繼字典 meta_dict<br/>(含北極朝上 raw_float32、CRPIX1/2、rsun_px、b0_deg、cdelt1)"] --> B{"2. 雙軌日輪幾何定標判定<br/>(FITS Header 中繼資料是否完整)?"}
     B -- "是 (優先策略)" --> C1["3A. FITS WCS 原生天文定標<br/>• xc = CRPIX1 - 1, yc = H - CRPIX2<br/>• R = RSUN_OBS / CDELT1, 解析 B0 傾角"]
     B -- "否 (回退策略)" --> C2["3B. 影像形態學與幾何矩擬合<br/>• 遮蔽邊角 -> 二值化 -> 開閉運算<br/>• cv2.moments 輪廓擬合 (xc, yc, R)"]
     C1 --> D["4. 計算盤心物理比例尺 s0 = 695,700 / R (km/px)<br/>輸出 geom = (xc, yc, R, b0_deg)"]
     C2 --> D
-    D --> E["5. 【新增】臨邊昏暗徑向物理模型擬合與除算 (correct_limb_darkening)<br/>• 依 (xc, yc, R) 計算餘弦視角 μ = sqrt(1 - (r/R)²)<br/>• 環帶中位數擬合 I_LD(μ) = c0 + c1·μ + c2·μ²<br/>• 執行物理平場除算 I_flat = (I_raw / I_LD) × I_ref -> flat_img"]
-    E --> F["6. CLAHE 局部增強與高斯降噪 (apply_clahe_enhancement)<br/>• 改以 flat_img 執行溫和 CLAHE 增強與 3x3 高斯模糊 (sigma=1.0)<br/>• 輸出 enhanced_img 與 blurred_img"]
-    F --> G["7. 有效日面滑動重疊方格切割 (generate_patches)<br/>• dist <= 0.92*R 內依尺度切割 (45px 步長 22 / 32px 步長 16)<br/>• patch_raw 改取 flat_img，確保 mean_intensity 物理正確"]
-    G --> H["8. B0 球面正交反演與物理尺度校正<br/>• 換算 Stonyhurst 經緯度與真實長寬面積 (km / km²)"]
+    D --> E["5. 【核心升級】float32 原始強度徑向臨邊昏暗物理模型擬合與除算 (correct_limb_darkening)<br/>• 優先採用 meta_dict['raw_float32'] (無 FITS 原值時自動回退 uint8)<br/>• 依 (xc, yc, R) 計算餘弦視角 μ = sqrt(1 - (r/R)²)<br/>• 50 環帶中位數擬合 2 階多項式 I_LD(μ) = c0 + c1·μ + c2·μ²<br/>• 於 float32 精度執行物理平場除算 I_raw / I_LD(μ) -> 輸出 flat_rel 與 flat_img (並記錄 ld_stats)"]
+    E --> F["6. 溫和 CLAHE 局部增強與高斯降噪 (apply_clahe_enhancement)<br/>• 以平場校正後 flat_img 執行 CLAHE (clipLimit=3.0, 8x8) 與 3x3 高斯模糊 (sigma=1.0)<br/>• 輸出 enhanced_img 與 blurred_img"]
+    F --> G["7. 有效日面雙尺度滑動重疊方格切割 (generate_patches)<br/>• r <= 0.92*R 內依尺度切割 (45x45 步長 22 / 32x32 步長 16)<br/>• patch_raw 取自 flat_img，確保 mean_intensity 具平場物理一致性"]
+    G --> H["8. B0 球面正交反演與真實物理尺度校正<br/>• 代入 b0_deg 換算 Stonyhurst 經緯度與真實長寬面積 (km / km²)"]

@@ -1,5 +1,5 @@
 """
-【Process】/drive/gdrive_uploader.py
+drive/gdrive_uploader.py
 Google Drive 自動同步與備份模組 (GoogleDriveUploader)
 功能：
 1. 透過 Google OAuth 2.0 安全驗證同一個 Google 帳號。
@@ -31,9 +31,9 @@ except ImportError:
 # Google Drive 存取權限範圍 (讀取與寫入檔案)
 SCOPES = ['https://www.googleapis.com/auth/drive']
 
-# 專案絕對路徑基準 (2 levels up from 【Process】/drive/)
+# 專案絕對路徑基準 (1 level up from drive/)
 CURRENT_FILE_DIR = os.path.dirname(os.path.abspath(__file__))
-PROJECT_ROOT_DIR = os.path.dirname(os.path.dirname(CURRENT_FILE_DIR))
+PROJECT_ROOT_DIR = os.path.dirname(CURRENT_FILE_DIR)
 
 
 def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
@@ -62,7 +62,7 @@ def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
         if os.path.exists(cand_in_root):
             return cand_in_root
 
-    # 若尚未建立，依情境預設返回 【Process】/drive/ 內或專案根目錄
+    # 若尚未建立，依情境預設返回 drive/ 內或專案根目錄
     if prefer_drive_dir:
         return os.path.join(CURRENT_FILE_DIR, os.path.basename(input_path))
     return os.path.join(PROJECT_ROOT_DIR, os.path.basename(input_path))
@@ -83,10 +83,10 @@ class GoogleDriveUploader:
                 f"當前使用的 Python 直譯器：{sys.executable}\n"
                 f"【解決方案】\n"
                 f"1. （推薦）切換至已完整配置之 Python 3.12 環境：\n"
-                f"   & 'C:\\Users\\kevin\\AppData\\Local\\Programs\\Python\\Python312\\python.exe' 【Process】/drive/gdrive_uploader.py\n"
+                f"   & 'C:\\Users\\kevin\\AppData\\Local\\Programs\\Python\\Python312\\python.exe' drive/gdrive_uploader.py\n"
                 f"   或在 VS Code 按下 Ctrl+Shift+P -> 選擇 'Python: Select Interpreter' -> 切換為 Python 3.12。\n\n"
                 f"2. 若堅持使用當前環境，請為其安裝套件：\n"
-                f"   & '{sys.executable}' -m pip install -r 【Process】/drive/requirements.txt\n"
+                f"   & '{sys.executable}' -m pip install -r drive/requirements.txt\n"
             )
 
         # 智慧解析憑證與 Token 路徑
