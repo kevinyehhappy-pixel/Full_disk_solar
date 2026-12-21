@@ -1,0 +1,6 @@
+category,frames_with_zone,total_patch_count,total_high_coherence_count,total_low_coherence_count,pooled_high_rate_within_pct,pooled_share_of_all_high_pct,pooled_low_rate_within_pct,pooled_share_of_all_low_pct,mean_frame_high_rate_pct,median_frame_high_rate_pct,mean_frame_high_share_pct,mean_frame_low_rate_pct,mean_frame_low_share_pct,mean_coherence,median_coherence
+filament,130,4254,2595,24,61.0014,4.6345,0.5642,0.0429,53.2317,55.7439,4.7415,1.2429,0.0438,0.224486,0.20529
+near_filament,131,89243,12453,3065,13.954,22.2403,3.4344,5.4739,13.6261,13.4921,22.5798,3.4522,5.5575,0.088562,0.058361
+sunspot,66,291,60,9,20.6186,0.1072,3.0928,0.0161,20.9699,0.0,0.2159,2.006,0.0324,0.120665,0.091359
+near_sunspot,69,4301,725,128,16.8565,1.2948,2.9761,0.2286,19.8193,17.5439,2.4958,2.6883,0.4406,0.117399,0.083806
+quiet_sun,133,1020574,40160,52767,3.935,71.7233,5.1703,94.2386,3.9004,3.9543,71.7232,5.1749,94.2386,0.054474,0.035157
