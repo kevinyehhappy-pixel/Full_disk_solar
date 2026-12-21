@@ -1,4 +1,7 @@
 # Google OAuth Credentials & Tokens (CRITICAL SECURITY)
+src/drive/credentials.json
+src/drive/credentials.json.json
+src/drive/token.json
 drive/credentials.json
 drive/credentials.json.json
 drive/token.json
@@ -8,6 +11,7 @@ token.json
 client_secret*.json
 
 # FITS astronomical data cache
+data/fits_cache/
 fits_cache/
 *.fits
 *.fits.fz
