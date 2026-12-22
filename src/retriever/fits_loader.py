@@ -90,6 +90,66 @@ def _fit_disk_from_image(data: np.ndarray) -> Tuple[float, float, float]:
     return float(cx), float(cy), float(radius)
 
 
+def _extract_roll_angle_from_wcs(
+    header: Any,
+    cdelt1: float,
+    cdelt2: float,
+) -> Optional[float]:
+    """Extract WCS image roll angle (CROTA2 equivalent, deg) with PC/CD fallbacks.
+
+    Follows FITS WCS (Calabretta & Greisen 2002; Thompson 2006) where:
+        PC = [[cos(rho), -(CDELT2/CDELT1)*sin(rho)],
+              [(CDELT1/CDELT2)*sin(rho),  cos(rho)]]
+    Note: `SOLAR-P` on NSO/GONG headers is the ephemeris heliographic P0 angle on
+    already North-up images, NOT a camera roll error, so it is kept separate.
+    """
+    crota2 = _float_or_none(header.get("CROTA2"))
+    if crota2 is None:
+        crota2 = _float_or_none(header.get("CROTA"))
+    if crota2 is not None:
+        return float(crota2)
+
+    # Standard FITS WCS PCi_j matrix decomposition
+    pc1_1 = _float_or_none(header.get("PC1_1"))
+    pc1_2 = _float_or_none(header.get("PC1_2"))
+    pc2_1 = _float_or_none(header.get("PC2_1"))
+    pc2_2 = _float_or_none(header.get("PC2_2"))
+
+    c1 = abs(float(cdelt1)) if cdelt1 and cdelt1 != 0 else 1.0
+    c2 = abs(float(cdelt2)) if cdelt2 and cdelt2 != 0 else c1
+    ratio = c2 / c1 if c1 > 0 else 1.0
+
+    if pc1_1 is not None and pc1_2 is not None and pc2_1 is not None and pc2_2 is not None:
+        sin_rho = 0.5 * (pc2_1 * ratio - pc1_2 / ratio)
+        cos_rho = 0.5 * (pc1_1 + pc2_2)
+        if math.hypot(sin_rho, cos_rho) > 1e-9:
+            return float(math.degrees(math.atan2(sin_rho, cos_rho)))
+    elif pc1_1 is not None and pc2_1 is not None:
+        if math.hypot(pc2_1 * ratio, pc1_1) > 1e-9:
+            return float(math.degrees(math.atan2(pc2_1 * ratio, pc1_1)))
+    elif pc2_2 is not None and pc1_2 is not None:
+        if math.hypot(-pc1_2 / ratio, pc2_2) > 1e-9:
+            return float(math.degrees(math.atan2(-pc1_2 / ratio, pc2_2)))
+
+    # Fallback for CDi_j WCS headers (CD = diag(CDELT) @ PC)
+    cd1_1 = _float_or_none(header.get("CD1_1"))
+    cd1_2 = _float_or_none(header.get("CD1_2"))
+    cd2_1 = _float_or_none(header.get("CD2_1"))
+    cd2_2 = _float_or_none(header.get("CD2_2"))
+    if cd1_1 is not None and cd2_1 is not None:
+        col1_norm = math.hypot(cd1_1, cd2_1)
+        if col1_norm > 1e-9:
+            if cd1_2 is not None and cd2_2 is not None:
+                col2_norm = math.hypot(cd1_2, cd2_2)
+                if col2_norm > 1e-9:
+                    sin_rho = 0.5 * (cd2_1 / col1_norm - cd1_2 / col2_norm)
+                    cos_rho = 0.5 * (cd1_1 / col1_norm + cd2_2 / col2_norm)
+                    return float(math.degrees(math.atan2(sin_rho, cos_rho)))
+            return float(math.degrees(math.atan2(cd2_1, cd1_1)))
+
+    return None
+
+
 def parse_header_geometry(
     header: Any,
     shape: Tuple[int, int],
@@ -179,7 +239,7 @@ def parse_header_geometry(
         or _float_or_none(header.get("L0HG"))
         or 0.0
     )
-    crota2 = _float_or_none(header.get("CROTA2"))
+    crota2 = _extract_roll_angle_from_wcs(header, float(cdelt1), float(cdelt2))
     solar_p = _float_or_none(header.get("SOLAR-P"))
 
     return {
@@ -395,7 +455,12 @@ def load_solar_fits(
 
     clean, valid_mask = repair_bad_pixels(raw, xc_unflipped, yc_unflipped, rsun_px)
 
-    # Optional de-rotation when non-GONG FITS supplies a non-zero CROTA2 roll angle
+    # Optional de-rotation when FITS WCS supplies a non-zero roll angle (CROTA2 / PCi_j).
+    # Verified against `sunpy.map.make_fitswcs_header(..., rotation_angle=rho)`:
+    # In unflipped FITS array coords (x right, y_fits up), Solar North sits at
+    # (dx = +sin(rho), dy_fits = +cos(rho)). OpenCV's getRotationMatrix2D(center, angle)
+    # applies [[cos(a), +sin(a)], [-sin(a), cos(a)]] in array (x, y_fits) coordinates,
+    # so angle = -crota2 maps Solar North -> (0, +1) before np.flipud puts North UP.
     crota2 = geom["crota2_deg"]
     applied_rotation_deg = 0.0
     if derotate_crota2 and crota2 is not None and abs(crota2) > 0.05:
@@ -457,6 +522,7 @@ def load_solar_fits(
         "rsun_arcsec": geom["rsun_arcsec"],
         "b0_deg": float(geom["b0_deg"]),
         "l0_deg": float(geom["l0_deg"]),
+        "crota2_deg": crota2,
         "solar_p_deg": geom["solar_p_deg"],
         "cdelt1": float(geom["cdelt1"]),
         "cdelt2": float(geom["cdelt2"]),

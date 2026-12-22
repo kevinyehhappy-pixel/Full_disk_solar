@@ -24,7 +24,7 @@ Usage (CLI)
     python coherence_drive_pipeline.py ^
         --source-folder "專題/原始檔" ^
         --output-folder "專題/Coherence統計分析" ^
-        --local-output-dir "./coherence_output" ^
+        --local-output-dir "./outputs/coherence" ^
         --workers 4
 """
 
@@ -659,7 +659,7 @@ def _append_rows_csv(csv_path: str, fieldnames: Sequence[str], rows: List[Dict])
 def run_coherence_pipeline(
     source_folder: str = "",
     output_folder: str = "",
-    local_output_dir: str = "./coherence_output",
+    local_output_dir: str = os.path.join(_PROJECT_ROOT, "outputs", "coherence"),
     local_dir: str = "",
     clip_limit: float = 3.0,
     tile_grid_size: int = 8,
@@ -685,10 +685,15 @@ def run_coherence_pipeline(
     os.makedirs(local_output_dir, exist_ok=True)
     if local_dir:
         st_parent_local = os.path.dirname(os.path.abspath(local_dir.rstrip("\\/")))
+        st_csv_dir = os.path.join(st_parent_local, STRUCTURAL_TENSOR_FOLDER_NAME)
+    elif os.path.normcase(os.path.abspath(local_output_dir)) == os.path.normcase(
+        os.path.join(_PROJECT_ROOT, "outputs", "coherence")
+    ):
+        st_csv_dir = os.path.join(_PROJECT_ROOT, "data", "structural_tensor_csv")
     else:
         st_parent_local = os.path.dirname(os.path.abspath(local_output_dir.rstrip("\\/")))
+        st_csv_dir = os.path.join(st_parent_local, STRUCTURAL_TENSOR_FOLDER_NAME)
     st_scales = _parse_csv_patch_sizes(csv_patch_sizes)
-    st_csv_dir = os.path.join(st_parent_local, STRUCTURAL_TENSOR_FOLDER_NAME)
     os.makedirs(st_csv_dir, exist_ok=True)
     for ps_val, _ in st_scales:
         os.makedirs(os.path.join(st_csv_dir, f"{ps_val}px"), exist_ok=True)
@@ -990,7 +995,7 @@ def run_coherence_pipeline(
 
 
 def regenerate_charts_only(
-    local_output_dir: str = "./coherence_output",
+    local_output_dir: str = os.path.join(_PROJECT_ROOT, "outputs", "coherence"),
     output_folder: str = "",
     top_percent: float = 5.0,
     bottom_percent: float = 5.0,
@@ -1079,11 +1084,11 @@ def _parse_args() -> argparse.Namespace:
     p.add_argument("--source-folder", default="", help="Google Drive source folder (path, URL, or ID).")
     p.add_argument("--output-folder", default="", help="Google Drive output folder (path, URL, or ID).")
     p.add_argument("--local-dir", default="", help="Optional local directory of FITS files (bypasses Drive download).")
-    p.add_argument("--local-output-dir", default="./coherence_output", help="Local output directory for CSVs and PNGs.")
+    p.add_argument("--local-output-dir", default=os.path.join(_PROJECT_ROOT, "outputs", "coherence"), help="Local output directory for CSVs and PNGs.")
     p.add_argument("--clip-limit", type=float, default=3.0, help="CLAHE clipLimit (default 3.0).")
     p.add_argument("--tile-grid", type=int, default=8, help="CLAHE tileGridSize (default 8).")
     p.add_argument("--patch-size", type=int, default=32, help="Structure tensor patch size in px (default 32).")
-    p.add_argument("--stride", type=int, default=16, help="Patch stride in px (default 16, 50% overlap).")
+    p.add_argument("--stride", type=int, default=16, help="Patch stride in px (default 16, 50%% overlap).")
     p.add_argument("--csv-patch-sizes", default="22,32,45", help="Comma-separated patch sizes for Structural Tensor_csv subfolders (default 22,32,45).")
     p.add_argument("--disk-margin", type=float, default=0.92, help="Valid disk radius fraction (default 0.92).")
     p.add_argument("--near-radius", type=float, default=0.05, help="Near-structure distance as fraction of R (default 0.05).")

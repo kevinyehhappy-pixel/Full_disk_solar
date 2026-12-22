@@ -11,9 +11,11 @@ import cv2
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_PROCESS_CODE_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.code")
-if _PROCESS_CODE_DIR not in sys.path:
-    sys.path.insert(0, _PROCESS_CODE_DIR)
+_PROCESSING_DIR = os.path.join(_PROJECT_ROOT, "src", "processing")
+_ARCHIVE_DIR = os.path.join(_PROJECT_ROOT, "archive")
+for _p in (_PROCESSING_DIR, _ARCHIVE_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 from class1_ingestor import SolarSunPyIngestor
 from class2_calibrator import SolarDiskCalibrator
@@ -27,7 +29,7 @@ TIME_WINDOWS = [
 
 
 def main():
-    fits_cache_dir = os.path.join(_PROJECT_ROOT, "fits_cache")
+    fits_cache_dir = os.path.join(_PROJECT_ROOT, "data", "fits_cache")
     raw_dir = os.path.join(_CURRENT_DIR, "raw")
     clahe_gaussian_dir = os.path.join(_CURRENT_DIR, "clahe_gaussian")
     os.makedirs(raw_dir, exist_ok=True)

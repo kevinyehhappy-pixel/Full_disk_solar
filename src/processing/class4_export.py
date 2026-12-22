@@ -2,10 +2,10 @@
 class4_export.py
 模組四：多尺度數據輸出與三軌走向疊加渲染 (SolarResultExporter)
 功能：
-1. 將結構張量特徵矩陣導出為 .npy 與 .csv 至 【Process】/process.export/process.data/ 目錄：
+1. 將結構張量特徵矩陣導出為 .npy 與 .csv 至 outputs/process/process.data/ 目錄：
    - 45*45 方格特徵檔 (*_features_45px.csv)
    - 32*32 方格特徵檔 (*_features_32px.csv)
-2. 繪製走向向量疊加圖至 【Process】/process.export/process.image/：
+2. 繪製走向向量疊加圖至 outputs/process/process.image/：
    - 僅有 32*32 pixels 走向圖 (*_overlay_32px.png)
    - 僅有 45*45 pixels 走向圖 (*_overlay_45px.png)
 3. 產生三圖比較科研對照圖 (*_comparison.png)：
@@ -22,7 +22,7 @@ from typing import Tuple, Optional, Dict, Any, Union
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_DEFAULT_EXPORT_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.export")
+_DEFAULT_EXPORT_DIR = os.path.join(_PROJECT_ROOT, "outputs", "process")
 
 
 class SolarResultExporter:
@@ -31,7 +31,7 @@ class SolarResultExporter:
                  line_length_ratio: float = 0.95):
         """
         全日面分析成果導出與渲染器
-        :param export_dir: 基礎導出目錄 (預設 【Process】/process.export)
+        :param export_dir: 基礎導出目錄 (預設 outputs/process)
         :param coherence_min_display: 向量可視化之最低同調度門檻 (過濾無方向噪點)
         :param line_length_ratio: 繪圖最大線長相對於方格邊長之比例
         """

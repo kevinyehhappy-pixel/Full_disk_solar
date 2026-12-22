@@ -211,11 +211,11 @@ class SolarCycleDriveGUI:
     def _apply_monthly_preset(self) -> None:
         self.var_source_folder.set("專題/原始檔")
         self.var_output_folder.set("專題/Canny統計分析")
-        self.var_local_output.set(os.path.join(_PROJECT_ROOT, "solar_cycle_output"))
+        self.var_local_output.set(os.path.join(_PROJECT_ROOT, "outputs", "solar_cycle"))
         self._refresh_charts()
 
     def _apply_weekly_preset(self) -> None:
-        weekly_dir = os.path.join(_PROJECT_ROOT, "solar_cycle_output_weekly")
+        weekly_dir = os.path.join(_PROJECT_ROOT, "outputs", "solar_cycle_weekly")
         os.makedirs(weekly_dir, exist_ok=True)
         self.var_source_folder.set("專題/原始檔_weekly")
         self.var_output_folder.set("專題/Canny統計分析_weekly")

@@ -16,8 +16,8 @@ import glob
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_MAIN_PY = os.path.join(_PROJECT_ROOT, "【Process】", "process.code", "main.py")
-_PROCESS_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.image")
+_MAIN_PY = os.path.join(_PROJECT_ROOT, "pipelines", "process_main.py")
+_PROCESS_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "outputs", "process", "process.image")
 
 THRESHOLDS = [0.02, 0.025, 0.03, 0.05]
 

@@ -103,7 +103,8 @@ class SolarStructureTensorAnalyzer:
         eps = 1e-12
         coherence = float(((l1 - l2) / (l1 + l2 + eps)) ** 2)
 
-        # (5) 主導切線走向角 (以正北方為 0°，順時針向東為 90°，區間 [0, 180))
+        # (5) 主導切線走向角 (北上太陽 FITS 中 +x 為日面西、-y 為日面北；
+        #     以太陽正北為 0°、順時針朝太陽正西/畫面右側為 90°，軸向區間 [0, 180))
         theta_rad = 0.5 * np.arctan2(2.0 * Jxy, Jxx - Jyy)
         theta_deg = float(np.rad2deg(theta_rad) % 180.0)
 
@@ -216,9 +217,15 @@ class SolarStructureTensorAnalyzer:
         theta_deg: float, lat_deg: float, lon_deg: float, b0_deg: float = 0.0
     ) -> float:
         """
-        將像平面走向角 (正北為 0°、往東為 90°) 轉為日面真實球面局部方位角 (正北為 0°、往東為 90°)。
-        嚴格代入觀測者日面緯度 B0 角進行正交球面微分雅可比反演。
-        日面邊緣處投影不可逆時，回傳 NaN。
+        將像平面走向角轉為日面真實球面局部方位角 `surface_azimuth_deg` (Col 10, 0-indexed col 9)。
+
+        座標與角度約定 (North-up solar FITS: `+x` = Solar West / 畫面右, `-y` = Solar North / 畫面上):
+        - `theta_deg` 與 `surface_azimuth_deg` 皆為軸向角 `[0°, 180°)` (`0° ≡ 180°`)，
+          自太陽正北 (`0°`, N–S) 順時針朝太陽正西 (`90°`, E–W) 遞增：
+          * `0°` = N–S，`45°` = NW–SE (畫面上右/下左)，`90°` = E–W，`135°` = NE–SW (畫面下右/上左)。
+          * Joy's law 前導向赤道傾斜：北半球落於 `(90°, 180°)`，南半球落於 `(0°, 90°)`。
+        - 嚴格代入觀測者日面緯度 B0 角進行正交球面微分雅可比反演；
+          日面極點 (`|cos(lat)| < 1e-6`) 或邊緣投影奇異 (`|det(J)| < 1e-7`) 時回傳 NaN。
         """
         theta_rad, lat_rad, lon_rad, b0_rad = np.deg2rad(
             [theta_deg, lat_deg, lon_deg, b0_deg]
@@ -230,16 +237,16 @@ class SolarStructureTensorAnalyzer:
         sin_b0 = np.sin(b0_rad)
         cos_b0 = np.cos(b0_rad)
 
-        if abs(cos_lat * cos_lon) < 1e-6:
+        if abs(cos_lat) < 1e-6:
             return float("nan")
 
-        # 像平面走向切線分量 (正北向上 dy=-1, dx=0; 向東向右 dy=0, dx=1)
+        # 像平面走向切線分量 (太陽正北向上 dy=-1, dx=0; 太陽正西向右 dy=0, dx=+1)
         dx = np.sin(theta_rad)
         dy = -np.cos(theta_rad)
 
         # 投影微分雅可比矩陣 J = [dx_n/dlon, dx_n/dlat; dy_n/dlon, dy_n/dlat]
-        # x_n = cos_lat * sin_lon
-        # y_n = -(sin_lat * cos_b0 - cos_lat * sin_b0 * cos_lon) (因像平面 Y 軸朝下)
+        # x_n = cos_lat * sin_lon (+lon = Solar West = +x)
+        # y_n = -(sin_lat * cos_b0 - cos_lat * sin_b0 * cos_lon) (像平面 Y 軸朝下)
         j11 = cos_lat * cos_lon
         j12 = -sin_lat * sin_lon
         j21 = -cos_lat * sin_b0 * sin_lon
@@ -253,9 +260,9 @@ class SolarStructureTensorAnalyzer:
         dlon = (j22 * dx - j12 * dy) / det
         dlat = (-j21 * dx + j11 * dy) / det
 
-        # 太陽表面真實局部物理位移 (東向 ds_east, 北向 ds_north)
-        ds_east = cos_lat * dlon
+        # 太陽表面真實局部物理位移 (太陽正西向 ds_west = cos_lat * dlon, 太陽正北向 ds_north = dlat)
+        ds_west = cos_lat * dlon
         ds_north = dlat
 
-        azimuth_deg = float(np.rad2deg(np.arctan2(ds_east, ds_north)) % 180.0)
+        azimuth_deg = float(np.rad2deg(np.arctan2(ds_west, ds_north)) % 180.0)
         return 0.0 if np.isclose(azimuth_deg, 180.0, atol=1e-10) else azimuth_deg

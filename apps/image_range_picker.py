@@ -12,11 +12,10 @@ import cv2
 import numpy as np
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_ANALYZE_CODE_DIR = os.path.dirname(_CURRENT_DIR)
-if _ANALYZE_CODE_DIR not in sys.path:
-    sys.path.insert(0, _ANALYZE_CODE_DIR)
+if _CURRENT_DIR not in sys.path:
+    sys.path.insert(0, _CURRENT_DIR)
 
-from shared.image_coordinate_picker import (
+from image_coordinate_picker import (
     cursor_to_image_pixel,
     find_default_image,
     load_image,

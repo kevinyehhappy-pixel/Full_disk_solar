@@ -10,9 +10,9 @@ import numpy as np
 
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
 _DEFAULT_OUTPUT_DIR = os.path.join(
-    _PROJECT_ROOT, "【Analyze】", "analyze.export", "orientation_statistics"
+    _PROJECT_ROOT, "outputs", "analyze", "orientation_statistics"
 )
 
 _CSV_FIELDS = [

@@ -400,7 +400,7 @@ class RetrieverApp:
             )
         else:
             self.lbl_drive_acct.configure(
-                text="Drive Account: Place credentials.json in drive/", foreground="#b45309"
+                text="Drive Account: Place credentials.json in src/drive/", foreground="#b45309"
             )
 
     def _on_drive_connect(self) -> None:
@@ -881,7 +881,7 @@ class RetrieverApp:
             )
             return
         project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        gui_script = os.path.join(project_root, "【Analyze】", "analyze.code", "canny_timeseries_gui.py")
+        gui_script = os.path.join(project_root, "apps", "canny_timeseries_gui.py")
         if not os.path.isfile(gui_script):
             messagebox.showerror("Not found", f"Could not find:\n{gui_script}", parent=self.root)
             return

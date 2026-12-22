@@ -12,12 +12,12 @@ from matplotlib.patches import Patch
 
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_ANALYZE_CODE_DIR = os.path.dirname(_CURRENT_DIR)
-if _ANALYZE_CODE_DIR not in sys.path:
-    sys.path.insert(0, _ANALYZE_CODE_DIR)
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(_ANALYZE_CODE_DIR))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_APPS_DIR = os.path.join(_PROJECT_ROOT, "apps")
+if _APPS_DIR not in sys.path:
+    sys.path.insert(0, _APPS_DIR)
 _PROCESS_IMAGE_DIR = os.path.join(
-    _PROJECT_ROOT, "【Process】", "process.export", "process.image"
+    _PROJECT_ROOT, "outputs", "process", "process.image"
 )
 _REGION_CATEGORY_COLORS = {
     "filament": "cyan",
@@ -89,7 +89,7 @@ def _selected_region_statistics_rows(
     selected_ranges: List[Tuple[int, int, int, int]],
     selected_range_categories: List[str],
 ) -> List[Dict[str, object]]:
-    from shared.image_range_picker import group_image_ranges
+    from image_range_picker import group_image_ranges
 
     range_categories = {
         region: selected_range_categories[index]
@@ -226,7 +226,7 @@ def _selected_category_comparison_data(
     selected_ranges: List[Tuple[int, int, int, int]],
     selected_range_categories: List[str],
 ) -> Tuple[List[Dict[str, object]], Dict[str, np.ndarray]]:
-    from shared.image_range_picker import group_image_ranges
+    from image_range_picker import group_image_ranges
 
     categories_by_range = {
         region: selected_range_categories[index]
@@ -405,7 +405,7 @@ def _selected_region_classification_rows(
     selected_ranges: List[Tuple[int, int, int, int]],
     selected_range_categories: List[str],
 ) -> List[Dict[str, object]]:
-    from shared.image_range_picker import group_image_ranges
+    from image_range_picker import group_image_ranges
 
     categories_by_range = {
         region: selected_range_categories[index]
@@ -679,7 +679,7 @@ def plot_coherence_scatter(
             raise FileNotFoundError(
                 "框選區域需要底圖；請提供 --image 或使用與 CSV 同名的背景圖。"
             )
-        from shared.image_range_picker import pick_image_ranges
+        from image_range_picker import pick_image_ranges
 
         selected_ranges = pick_image_ranges(image_path)
 

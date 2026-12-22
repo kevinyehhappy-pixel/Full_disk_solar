@@ -11,8 +11,6 @@ from tkinter import filedialog, messagebox
 from tkinter import ttk
 from typing import Dict, List, Optional, Tuple
 
-<<<<<<<< HEAD:apps/coherence_range_scatter_gui.py
-import sys
 _SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(_SCRIPT_DIR)
 _STATS_DIR = os.path.join(_PROJECT_ROOT, "src", "stats")
@@ -21,20 +19,13 @@ for _p in (_SCRIPT_DIR, _STATS_DIR):
         sys.path.insert(0, _p)
 
 from coherence_scatter import (
-========
-_ANALYZE_CODE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _ANALYZE_CODE_DIR not in sys.path:
-    sys.path.insert(0, _ANALYZE_CODE_DIR)
-
-from coherence_roi.coherence_scatter import (
->>>>>>>> origin/main:src/stats/coherence_roi/coherence_range_scatter_gui.py
     load_patch_coordinates,
     plot_coherence_distribution,
     plot_coherence_scatter,
     validate_coordinates_fit_image,
 )
-from shared.image_coordinate_picker import load_image
-from shared.image_range_picker import (
+from image_coordinate_picker import load_image
+from image_range_picker import (
     GRID_CELL_SIZE,
     ImageRangeSelectionCancelled,
     REGION_CATEGORIES,

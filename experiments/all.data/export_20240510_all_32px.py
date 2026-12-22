@@ -76,7 +76,7 @@ def image_angle_to_surface_azimuth(theta_deg: float, lat_deg: float, lon_deg: fl
 
 
 def main():
-    fits_path = os.path.join(_PROJECT_ROOT, "fits_cache", "20240510120222Th.fits.fz")
+    fits_path = os.path.join(_PROJECT_ROOT, "data", "fits_cache", "20240510120222Th.fits.fz")
     if not os.path.exists(fits_path):
         raise FileNotFoundError(f"找不到 FITS 檔案: {fits_path}")
 

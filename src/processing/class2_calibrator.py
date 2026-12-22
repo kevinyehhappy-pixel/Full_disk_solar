@@ -51,7 +51,7 @@ class SolarDiskCalibrator:
         self.ld_coeffs: Optional[np.ndarray] = None
         self.ld_stats: Dict = {}
 
-    def calibrate_geometry(self, gray_img: np.ndarray, meta_dict: Optional[dict] = None) -> Tuple[float, float, float]:
+    def calibrate_geometry(self, gray_img: np.ndarray, meta_dict: Optional[dict] = None) -> Tuple[float, float, float, float]:
         """
         雙軌日輪幾何定標：
         優先順序 1：讀取 FITS Header / SunPy Map 提供之高精度天文定標參數
@@ -133,8 +133,6 @@ class SolarDiskCalibrator:
 
         print(f"[Class 2 定標] 盤面中心真實物理比例尺: {self.s0_km_per_px:.2f} km/px (太陽半徑: {self.r_sun_km:,.0f} km)")
         return self.xc, self.yc, self.radius, self.b0_deg
-<<<<<<< HEAD:src/processing/class2_calibrator.py
-=======
 
     def correct_limb_darkening(self, gray_img: np.ndarray,
                                raw_float32: Optional[np.ndarray] = None,
@@ -254,7 +252,6 @@ class SolarDiskCalibrator:
         )
 
         return flat_img
->>>>>>> origin/main:【Process】/process.code/class2_calibrator.py
 
     def apply_clahe_enhancement(self, gray_img: np.ndarray) -> Tuple[np.ndarray, np.ndarray]:
         """

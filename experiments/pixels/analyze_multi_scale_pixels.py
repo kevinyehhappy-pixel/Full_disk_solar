@@ -28,11 +28,11 @@ from PIL import Image
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_PROCESS_CODE_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.code")
-_FITS_CACHE_DIR = os.path.join(_PROJECT_ROOT, "fits_cache")
+_PROCESSING_DIR = os.path.join(_PROJECT_ROOT, "src", "processing")
+_FITS_CACHE_DIR = os.path.join(_PROJECT_ROOT, "data", "fits_cache")
 
-if _PROCESS_CODE_DIR not in sys.path:
-    sys.path.insert(0, _PROCESS_CODE_DIR)
+if _PROCESSING_DIR not in sys.path:
+    sys.path.insert(0, _PROCESSING_DIR)
 
 from class2_calibrator import SolarDiskCalibrator, R_SUN_KM_DEFAULT
 from class3_analyze import SolarStructureTensorAnalyzer

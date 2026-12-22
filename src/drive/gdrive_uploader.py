@@ -43,9 +43,12 @@ def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
     if os.path.isabs(input_path):
         return input_path
     
-    # 1. 直接相對於當前工作目錄
+    # 1. 直接相對於當前工作目錄或專案根目錄
     if os.path.exists(input_path):
         return os.path.abspath(input_path)
+    cand_rel_root = os.path.join(PROJECT_ROOT_DIR, input_path)
+    if os.path.exists(cand_rel_root):
+        return os.path.abspath(cand_rel_root)
 
     # 2. 檢查 drive/ 資料夾內 (含 Windows 隱藏副檔名常導致的 .json.json 防呆)
     candidates = [os.path.basename(input_path)]
@@ -58,14 +61,17 @@ def resolve_smart_path(input_path: str, prefer_drive_dir: bool = False) -> str:
         cand_in_drive = os.path.join(CURRENT_FILE_DIR, c)
         if os.path.exists(cand_in_drive):
             return cand_in_drive
+        cand_in_legacy_drive = os.path.join(PROJECT_ROOT_DIR, "drive", c)
+        if os.path.exists(cand_in_legacy_drive):
+            return cand_in_legacy_drive
         cand_in_root = os.path.join(PROJECT_ROOT_DIR, c)
         if os.path.exists(cand_in_root):
             return cand_in_root
 
-    # 若尚未建立，依情境預設返回 drive/ 內或專案根目錄
+    # 若尚未建立，依情境預設返回 src/drive/ 內或專案根目錄
     if prefer_drive_dir:
         return os.path.join(CURRENT_FILE_DIR, os.path.basename(input_path))
-    return os.path.join(PROJECT_ROOT_DIR, os.path.basename(input_path))
+    return os.path.join(PROJECT_ROOT_DIR, input_path)
 
 
 class GoogleDriveUploader:
@@ -82,11 +88,11 @@ class GoogleDriveUploader:
                 f"\n[錯誤] 當前 Python 環境尚未安裝 Google Drive API 官方套件！\n"
                 f"當前使用的 Python 直譯器：{sys.executable}\n"
                 f"【解決方案】\n"
-                f"1. （推薦）切換至已完整配置之 Python 3.12 環境：\n"
-                f"   & 'C:\\Users\\kevin\\AppData\\Local\\Programs\\Python\\Python312\\python.exe' drive/gdrive_uploader.py\n"
+                f"1. （推薦）切換至已完整配置之 Python 3.12 環境執行：\n"
+                f"   python src/drive/gdrive_uploader.py\n"
                 f"   或在 VS Code 按下 Ctrl+Shift+P -> 選擇 'Python: Select Interpreter' -> 切換為 Python 3.12。\n\n"
                 f"2. 若堅持使用當前環境，請為其安裝套件：\n"
-                f"   & '{sys.executable}' -m pip install -r drive/requirements.txt\n"
+                f"   & '{sys.executable}' -m pip install -r src/drive/requirements.txt\n"
             )
 
         # 智慧解析憑證與 Token 路徑
@@ -131,6 +137,7 @@ class GoogleDriveUploader:
                     candidates = [
                         self.credentials_path,
                         os.path.join(CURRENT_FILE_DIR, "credentials.json"),
+                        os.path.join(PROJECT_ROOT_DIR, "drive", "credentials.json"),
                         os.path.join(PROJECT_ROOT_DIR, "credentials.json")
                     ]
                     found = False
@@ -148,7 +155,7 @@ class GoogleDriveUploader:
                             "2. 建立專案並啟用 'Google Drive API'\n"
                             "3. 於「OAuth 同意畫面」建立 External 應用，並於「測試使用者」加入自己的 Google 帳號 Email\n"
                             "4. 於「憑證」中建立「OAuth 2.0 用戶端 ID」(應用程式類型選擇「桌面應用程式 Desktop App」)\n"
-                            "5. 下載 JSON 檔案並更名為 'credentials.json'，放置於 '【Process】/drive/' 資料夾中。\n"
+                            "5. 下載 JSON 檔案並更名為 'credentials.json'，放置於 'src/drive/' 資料夾中。\n"
                         )
 
                 print("\n" + "=" * 65)
@@ -396,7 +403,7 @@ class GoogleDriveUploader:
             target_cache_dir = (
                 resolve_smart_path(cache_dir, prefer_drive_dir=False)
                 if cache_dir
-                else os.path.join(PROJECT_ROOT_DIR, "fits_cache")
+                else os.path.join(PROJECT_ROOT_DIR, "data", "fits_cache")
             )
             if os.path.isdir(target_cache_dir):
                 pattern = f"{date_tag}*.fits*"
@@ -441,7 +448,7 @@ class GoogleDriveUploader:
         :return: 所有檔案之處理清單
         """
         # 智慧解析 cache_dir
-        raw_cache = cache_dir or "fits_cache"
+        raw_cache = cache_dir or os.path.join("data", "fits_cache")
         target_cache_dir = resolve_smart_path(raw_cache, prefer_drive_dir=False)
 
         print("\n" + "=" * 70)
@@ -504,7 +511,7 @@ class GoogleDriveUploader:
 
 def main():
     parser = argparse.ArgumentParser(description="Google Drive FITS 自動備份工具")
-    parser.add_argument("--cache-dir", type=str, default="fits_cache", help="本地 FITS 快取路徑 (預設: fits_cache)")
+    parser.add_argument("--cache-dir", type=str, default=os.path.join("data", "fits_cache"), help="本地 FITS 快取路徑 (預設: data/fits_cache)")
     parser.add_argument("--remote-path", type=str, default="專題/原始檔", help="Google Drive 目標路徑 (預設: 專題/原始檔)")
     parser.add_argument("--credentials", type=str, default=None, help="OAuth 2.0 Client credentials.json 路徑")
     parser.add_argument("--token", type=str, default=None, help="OAuth 2.0 token.json 儲存路徑")

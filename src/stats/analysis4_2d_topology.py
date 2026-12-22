@@ -1,8 +1,8 @@
 """
-Result/analysis4_2d_topology.py
+src/stats/analysis4_2d_topology.py
 延伸專項分析：日面經緯度二維展開拓撲圖 (2D Unwrapped Heliographic Topology Map)
 嚴格遵循邏輯流程圖步驟：
-1. 輸入 CSV 數據: solar_lon (λ), solar_lat (φ), orientation_deg (θ), coherence (C), mean_intensity (I)
+1. 輸入 CSV 數據: solar_lon (λ), solar_lat (φ), surface_azimuth_deg (θ, col 9; fallback image_orientation_deg col 5), coherence (C), mean_intensity (I)
 2. 邊緣截斷保護: 篩選 |λ| <= 70° 且 |φ| <= 70° 之方格
 3. 建立規則二維經緯度網格 (Regular Meshgrid): Λ ∈ [-70°, +70°], Φ ∈ [-70°, +70°], 解析度 1° x 1°
 4. 底層連續純量場重構: 使用 scipy.interpolate.griddata 進行雙線性/三次插值，生成同調度熱力場 C(λ, φ) 與相對亮度場 Z_I(λ, φ)
@@ -21,9 +21,9 @@ plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicod
 plt.rcParams["axes.unicode_minus"] = False
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
-_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.data")
-_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.image")
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.data")
+_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.image")
 
 
 class HeliographicTopologyAnalyzer:
@@ -41,22 +41,33 @@ class HeliographicTopologyAnalyzer:
 
         self.base_name = os.path.splitext(os.path.basename(csv_path))[0].replace("_features", "")
         self.data = np.loadtxt(self.csv_path, delimiter=",", skiprows=1)
+        if self.data.ndim == 1:
+            self.data = self.data.reshape(1, -1)
 
     def plot_topology_map(self, show_gui: bool = False) -> str:
         """繪製雙面板二維展開日面拓撲圖 (上: 同調度熱力場 + 走向向量, 下: 相對亮度反差場 + 走向向量)"""
         intensities = self.data[:, 4]
-        orientations = self.data[:, 5]
+        # 優先使用球面真實方位角 (col 9: surface_azimuth_deg)，若欄位不足 (<10 欄) 則回退至像平面走向角 (col 5)
+        orientations = self.data[:, 9] if self.data.shape[1] >= 10 else self.data[:, 5]
         coherences = self.data[:, 6]
         lats = self.data[:, 7]
         lons = self.data[:, 8]
 
         # 計算相對亮度反差 Z_I
-        I_med = float(np.median(intensities))
-        I_std = float(np.std(intensities))
+        I_med = float(np.nanmedian(intensities))
+        I_std = float(np.nanstd(intensities))
         Z_I = (intensities - I_med) / (I_std + 1e-6)
 
-        # 步驟 2：邊緣截斷保護 (|λ| <= 70°, |φ| <= 70°)
-        valid_coord = (np.abs(lons) <= 70.0) & (np.abs(lats) <= 70.0)
+        # 步驟 2：邊緣截斷保護 (|λ| <= 70°, |φ| <= 70°) 與有效值濾除
+        valid_coord = (
+            np.isfinite(lons)
+            & np.isfinite(lats)
+            & np.isfinite(coherences)
+            & np.isfinite(Z_I)
+            & np.isfinite(orientations)
+            & (np.abs(lons) <= 70.0)
+            & (np.abs(lats) <= 70.0)
+        )
         lons_v = lons[valid_coord]
         lats_v = lats[valid_coord]
         coh_v = coherences[valid_coord]
@@ -145,7 +156,7 @@ class HeliographicTopologyAnalyzer:
 
 
 if __name__ == "__main__":
-    default_csv = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.data", "20240510120222Th_features.csv")
+    default_csv = os.path.join(_PROJECT_ROOT, "outputs", "process", "process.data", "20240510120222Th_features.csv")
     if not os.path.exists(default_csv):
         default_csv = "./export/20240510120222Th_features.csv"
     topo = HeliographicTopologyAnalyzer(default_csv)
