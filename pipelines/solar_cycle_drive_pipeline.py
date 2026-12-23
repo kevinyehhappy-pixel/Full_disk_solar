@@ -24,7 +24,7 @@ Usage (CLI)
     python solar_cycle_drive_pipeline.py ^
         --source-folder "專題/原始檔" ^
         --output-folder "專題/Canny統計分析" ^
-        --local-output-dir "./solar_cycle_output" ^
+        --local-output-dir "./outputs/solar_cycle" ^
         --workers 4
 """
 
@@ -159,7 +159,7 @@ ERROR_FIELDNAMES = [
 class PipelineConfig:
     source_folder: str = "專題/原始檔"
     output_folder: str = "專題/Canny統計分析"
-    local_output_dir: str = os.path.join(_PROJECT_ROOT, "solar_cycle_output")
+    local_output_dir: str = os.path.join(_PROJECT_ROOT, "outputs", "solar_cycle")
     temp_dir: Optional[str] = None
     local_dir: Optional[str] = None  # If set, read FITS from local disk instead of Drive
     near_threshold_r: float = 0.05
@@ -1020,7 +1020,7 @@ def main() -> None:
     parser.add_argument("--output-folder", default="專題/Canny統計分析", help="Drive output folder path, URL, or ID")
     parser.add_argument(
         "--local-output-dir",
-        default=os.path.join(_PROJECT_ROOT, "solar_cycle_output"),
+        default=os.path.join(_PROJECT_ROOT, "outputs", "solar_cycle"),
         help="Local folder for checkpoint CSVs & PNG charts",
     )
     parser.add_argument("--temp-dir", default=None, help="Optional temp dir for FITS downloads")

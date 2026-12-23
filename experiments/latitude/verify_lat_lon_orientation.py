@@ -30,8 +30,8 @@ plt.rcParams["axes.unicode_minus"] = False
 # 路徑設定
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_DEFAULT_DATA_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.data")
-_DEFAULT_FITS_DIR = os.path.join(_PROJECT_ROOT, "fits_cache")
+_DEFAULT_DATA_DIR = os.path.join(_PROJECT_ROOT, "outputs", "process", "process.data")
+_DEFAULT_FITS_DIR = os.path.join(_PROJECT_ROOT, "data", "fits_cache")
 
 
 def solve_disk_geometry(df: pd.DataFrame) -> Tuple[float, float, float]:

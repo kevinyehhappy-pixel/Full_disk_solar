@@ -4,12 +4,19 @@ import argparse
 import csv
 import math
 import os
+import sys
 import tkinter as tk
 from tkinter import filedialog, messagebox
 from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
+
+_CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_APPS_DIR = os.path.join(_PROJECT_ROOT, "apps")
+if _APPS_DIR not in sys.path:
+    sys.path.insert(0, _APPS_DIR)
 
 from image_coordinate_picker import load_image
 from image_range_picker import GRID_CELL_SIZE, get_selectable_image_ranges

@@ -58,7 +58,7 @@ def correct_limb_darkening(raw_data: np.ndarray, xc: float, yc: float, R: float)
 
 
 def main():
-    fits_path = os.path.join(_PROJECT_ROOT, "fits_cache", "20240510120222Th.fits.fz")
+    fits_path = os.path.join(_PROJECT_ROOT, "data", "fits_cache", "20240510120222Th.fits.fz")
     if not os.path.exists(fits_path):
         raise FileNotFoundError(f"找不到 FITS 檔案: {fits_path}")
 

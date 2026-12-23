@@ -1,7 +1,7 @@
 """
 run_all_results.py
 整合執行『專項分析一：緯度對方向』、『專項分析二：緯度對亮度』、『專項分析三：南北半球對稱性』與『二維展開日面拓撲圖』，
-並自動產出邏輯架構圖 PNG、結構化統計 CSV 報表、高解析度科研圖表與綜合分析報告至 【Analyze】/analyze.export/。
+並自動產出邏輯架構圖 PNG、結構化統計 CSV 報表、高解析度科研圖表與綜合分析報告至 outputs/analyze/。
 """
 
 import os
@@ -13,18 +13,16 @@ import numpy as np
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
 
-# 確保可匯入同目錄或根目錄模組
+# 確保可匯入同目錄與 src/stats 分析模組
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
-_DEFAULT_PROCESS_DATA = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.data")
-_DEFAULT_ANALYZE_EXPORT = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export")
+_PROJECT_ROOT = os.path.dirname(_CURRENT_DIR)
+_STATS_DIR = os.path.join(_PROJECT_ROOT, "src", "stats")
+_DEFAULT_PROCESS_DATA = os.path.join(_PROJECT_ROOT, "outputs", "process", "process.data")
+_DEFAULT_ANALYZE_EXPORT = os.path.join(_PROJECT_ROOT, "outputs", "analyze")
 
-<<<<<<<< HEAD:pipelines/run_all_results.py
-sys.path.insert(0, _CURRENT_DIR)
-========
-if _CURRENT_DIR not in sys.path:
-    sys.path.insert(0, _CURRENT_DIR)
->>>>>>>> origin/main:src/stats/pipeline/run_all_results.py
+for _p in (_CURRENT_DIR, _STATS_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 from analysis1_direction import LatitudeDirectionAnalyzer
 LatitudeOrientationAnalyzer = LatitudeDirectionAnalyzer  # 向後相容別名
 from analysis2_lat_intensity import LatitudeIntensityAnalyzer
@@ -89,7 +87,7 @@ def generate_all_analysis_logic_diagrams(instruction_dir: Optional[str] = None,
                                          image_dir: Optional[str] = None):
     """生成三大專項分析與二維展開拓撲圖之完整邏輯流程圖 PNG"""
     if instruction_dir is None:
-        instruction_dir = os.path.join(_PROJECT_ROOT, "instruction")
+        instruction_dir = os.path.join(_PROJECT_ROOT, "docs", "instruction")
     if image_dir is None:
         image_dir = os.path.join(_DEFAULT_ANALYZE_EXPORT, "analyze.image")
 
@@ -147,7 +145,7 @@ def generate_all_analysis_logic_diagrams(instruction_dir: Optional[str] = None,
 def run_all_post_analyses(csv_path: Optional[str] = None, 
                           export_dir: Optional[str] = None, 
                           show_gui: bool = False):
-    """執行全部後處理分析並產出數據與圖表至 【Analyze】/analyze.export/"""
+    """執行全部後處理分析並產出數據與圖表至 outputs/analyze/"""
     if export_dir is None:
         export_dir = _DEFAULT_ANALYZE_EXPORT
     
@@ -159,7 +157,9 @@ def run_all_post_analyses(csv_path: Optional[str] = None,
     if csv_path is None:
         csv_files = glob.glob(os.path.join(_DEFAULT_PROCESS_DATA, "*_features.csv"))
         if not csv_files:
-            csv_files = glob.glob(os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "*_features.csv"))
+            csv_files = glob.glob(os.path.join(_PROJECT_ROOT, "outputs", "process", "*_features.csv"))
+        if not csv_files:
+            csv_files = glob.glob(os.path.join(_PROJECT_ROOT, "outputs", "process", "*", "process.data", "*_features*.csv"))
         if not csv_files:
             csv_files = glob.glob(os.path.join(_PROJECT_ROOT, "export", "*_features.csv"))
         if not csv_files:

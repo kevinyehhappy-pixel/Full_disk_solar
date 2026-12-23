@@ -341,18 +341,21 @@ class CoherenceDriveGUI:
     def _on_connect_drive(self) -> None:
         try:
             self._drive_sync = RetrieverDriveSync()
-            email = getattr(self._drive_sync, "account_email", "") or "Connected"
-            self.var_account.set(f"Connected: {email}")
-            self._log(f"[DRIVE] Connected: {email}")
+            acct = self._drive_sync.connect()
+            label = f"{acct.display_name} <{acct.email}>"
+            self.var_account.set(f"Connected: {label}")
+            self._log(f"[DRIVE] Connected: {label}")
         except Exception as exc:
             messagebox.showerror("Google Drive Error", str(exc))
 
     def _on_switch_account(self) -> None:
         try:
-            token_path = os.path.join(_PROJECT_ROOT, "drive", "token.json")
-            if os.path.isfile(token_path):
-                os.remove(token_path)
-            self._on_connect_drive()
+            if self._drive_sync is None:
+                self._drive_sync = RetrieverDriveSync()
+            acct = self._drive_sync.switch_account()
+            label = f"{acct.display_name} <{acct.email}>"
+            self.var_account.set(f"Connected: {label}")
+            self._log(f"[DRIVE] Switched account: {label}")
         except Exception as exc:
             messagebox.showerror("Switch Account Error", str(exc))
 

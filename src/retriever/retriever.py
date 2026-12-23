@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import csv
 import os
+import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import asdict
 from datetime import datetime, time, timedelta
@@ -836,7 +837,10 @@ def main(argv: Optional[List[str]] = None) -> None:
     args = parser.parse_args(argv)
 
     if args.mode == "gui":
-        from .retriever_gui import run_gui
+        apps_dir = os.path.join(_PROJECT_ROOT, "apps")
+        if apps_dir not in sys.path:
+            sys.path.insert(0, apps_dir)
+        from retriever_gui import run_gui
         run_gui(default_cache_dir=args.cache_dir)
         return
 

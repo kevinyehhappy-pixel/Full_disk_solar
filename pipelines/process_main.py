@@ -3,7 +3,7 @@ main.py
 全日面太陽 H-alpha 紋理與走向分析管線執行主入口 (Solar Whole-Disk Pipeline Runner)
 整合 Class 1 至 Class 4，支援 SunPy 線上檢索或本機 FITS 處理，
 具備四向 16px 滑動重疊切割 (50% 空間過取樣) 與自適應四叉樹 16px 細分重算機制，
-自動導出特徵至 【Process】/process.export/ 與事後統計至 【Analyze】/analyze.export/，並以 matplotlib 呈現成果。
+自動導出特徵至 outputs/process/ 與事後統計至 outputs/analyze/，並以 matplotlib 呈現成果。
 """
 
 import os
@@ -13,19 +13,17 @@ import calendar
 from typing import Any, Optional
 import numpy as np
 
-# 確保可正確匯入 【Analyze】 分析模組 (含已移轉之 direction_histogram)
+# 確保可正確匯入 src/processing、src/stats、src/drive、archive 與同目錄模組
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_ANALYZE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.code")
-if _ANALYZE_DIR not in sys.path:
-    sys.path.insert(0, _ANALYZE_DIR)
-
-<<<<<<< HEAD:pipelines/process_main.py
-from direction_histogram import export_direction_histogram
-=======
-_DRIVE_DIR = os.path.join(_PROJECT_ROOT, "drive")
-if _DRIVE_DIR not in sys.path:
-    sys.path.insert(0, _DRIVE_DIR)
+_PROJECT_ROOT = os.path.dirname(_CURRENT_DIR)
+_SRC_DIR = os.path.join(_PROJECT_ROOT, "src")
+_PROCESSING_DIR = os.path.join(_SRC_DIR, "processing")
+_STATS_DIR = os.path.join(_SRC_DIR, "stats")
+_DRIVE_DIR = os.path.join(_SRC_DIR, "drive")
+_ARCHIVE_DIR = os.path.join(_PROJECT_ROOT, "archive")
+for _p in (_CURRENT_DIR, _SRC_DIR, _PROCESSING_DIR, _STATS_DIR, _DRIVE_DIR, _ARCHIVE_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 try:
     from gdrive_uploader import GoogleDriveUploader
@@ -34,8 +32,7 @@ except ImportError as exc:
     GoogleDriveUploader = None
     _GDRIVE_IMPORT_ERROR = exc
 
-from pipeline.analysis1_direction import export_direction_histogram
->>>>>>> origin/main:【Process】/process.code/main.py
+from analysis1_direction import export_direction_histogram
 
 # 匯入四大核心 Classes
 from class1_ingestor import SolarSunPyIngestor
@@ -49,7 +46,7 @@ def _create_uploader() -> Any:
     if GoogleDriveUploader is None:
         raise RuntimeError(
             "無法匯入 GoogleDriveUploader，請確認已安裝 Google Drive 相依套件 "
-            "(例如執行 `pip install -r drive/requirements.txt`)，"
+            "(例如執行 `pip install -r src/drive/requirements.txt`)，"
             f"或加上 `--no-upload` 略過雲端上傳。原始錯誤: {_GDRIVE_IMPORT_ERROR}"
         )
     return GoogleDriveUploader()
@@ -118,8 +115,8 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     # 規範目錄路徑 (依日期建立專屬資料夾，使 process.data 與 process.image 井然有序)
     date_tag = start_time[:10].replace("-", "")
     if export_dir is None:
-        export_dir = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", date_tag)
-    analyze_export_dir = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export")
+        export_dir = os.path.join(_PROJECT_ROOT, "outputs", "process", date_tag)
+    analyze_export_dir = os.path.join(_PROJECT_ROOT, "outputs", "analyze")
 
     # -------------------------------------------------------------
     # 步驟一：Class 1 - 數據檢索、全日面篩選與匯入
@@ -130,7 +127,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         end_time=end_time,
         instrument=instrument,
         wavelength=wavelength,
-        download_dir=os.path.join(_PROJECT_ROOT, "fits_cache")
+        download_dir=os.path.join(_PROJECT_ROOT, "data", "fits_cache")
     )
     gray_img, meta_dict = ingestor.get_processed_gray()
     base_name = f"solar_{instrument}_{start_time[:10].replace('-', '')}"
@@ -175,7 +172,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         min_coherence=coherence_min
     )
     
-    # 執行風花圖分析 (輸出至 【Analyze】/analyze.export/direction_analysis)
+    # 執行風花圖分析 (輸出至 outputs/analyze/direction_analysis)
     hist_dir = os.path.normpath(os.path.join(analyze_export_dir, "direction_analysis"))
     print(f"[方向統計] 輸出位置：{os.path.abspath(hist_dir)}")
     export_direction_histogram(
@@ -187,7 +184,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     )
 
     # -------------------------------------------------------------
-    # 步驟四：Class 4 - 雙尺度數據輸出、走向疊加渲染與三圖比較 (【Process】/process.export)
+    # 步驟四：Class 4 - 雙尺度數據輸出、走向疊加渲染與三圖比較 (outputs/process)
     # -------------------------------------------------------------
     print("\n>>> [模組四] 啟動 SolarResultExporter...")
     exporter = SolarResultExporter(
@@ -201,8 +198,6 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         base_name=base_name,
         show_gui=show_gui
     )
-<<<<<<< HEAD:pipelines/process_main.py
-=======
     outputs["limb_darkening_stats"] = calibrator.ld_stats
 
     if auto_upload:
@@ -213,7 +208,7 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
             date_tag=date_tag,
             outputs=outputs,
             best_fits_path=meta_dict.get("fits_path"),
-            cache_dir=os.path.join(_PROJECT_ROOT, "fits_cache"),
+            cache_dir=os.path.join(_PROJECT_ROOT, "data", "fits_cache"),
             upload_best_fits=upload_best_fits,
             cleanup_fits=cleanup_fits,
         )
@@ -228,23 +223,14 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
     else:
         outputs["gdrive_upload"] = None
         print("\n>>> [雲端同步] 已略過 Google Drive 自動上傳 (--no-upload)")
->>>>>>> origin/main:【Process】/process.code/main.py
 
     # -------------------------------------------------------------
-    # 步驟五：專項後處理分析 (輸出至 【Analyze】/analyze.export)
+    # 步驟五：專項後處理分析 (輸出至 outputs/analyze)
     # -------------------------------------------------------------
-<<<<<<< HEAD:pipelines/process_main.py
-    print("\n>>> [模組五] 啟動專項統計分析 (【Analyze】/analyze.export)...")
-    from run_all_results import run_all_post_analyses
-    post_outputs = run_all_post_analyses(
-        csv_path=outputs["csv_32px_path"],
-        export_dir=analyze_export_dir,
-        show_gui=show_gui
-=======
     post_outputs = None
     if run_analyze:
-        print("\n>>> [模組五] 啟動專項統計分析 (【Analyze】/analyze.export)...")
-        from pipeline.run_all_results import run_all_post_analyses
+        print("\n>>> [模組五] 啟動專項統計分析 (outputs/analyze)...")
+        from run_all_results import run_all_post_analyses
         post_outputs = run_all_post_analyses(
             csv_path=outputs["csv_32px_path"],
             export_dir=analyze_export_dir,
@@ -259,13 +245,10 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
         post_outputs["report_path"]
         if post_outputs is not None
         else "(已略過 --process-only)"
->>>>>>> origin/main:【Process】/process.code/main.py
     )
 
     print("\n" + "=" * 70)
     print("  [完成] 全日面太陽分析與後處理統計管線運行成功！")
-<<<<<<< HEAD:pipelines/process_main.py
-=======
     ld_stats = outputs.get("limb_darkening_stats") or {}
     if ld_stats:
         print(
@@ -273,18 +256,13 @@ def run_pipeline(start_time: str = "2024-05-10 12:00:00",
             f"邊緣/中心亮度比 {ld_stats.get('ratio_before_pct', 0.0):.1f}% -> "
             f"{ld_stats.get('ratio_after_pct', 0.0):.1f}%"
         )
->>>>>>> origin/main:【Process】/process.code/main.py
     print(f"  有效特徵總筆數: {len(results_arr)} 筆 (45px: {outputs['count_45']} 筆, 32px: {outputs['count_32']} 筆)")
     print(f"  .csv 特徵清單 (45px): {outputs['csv_45px_path']}")
     print(f"  .csv 特徵清單 (32px): {outputs['csv_32px_path']}")
     print(f"  走向疊加 (僅 32px):   {outputs['overlay_32px_path']}")
     print(f"  走向疊加 (僅 45px):   {outputs['overlay_45px_path']}")
     print(f"  三圖比較對照圖:       {outputs['comparison_path']}")
-<<<<<<< HEAD:pipelines/process_main.py
-    print(f"  後處理統計報告:       {post_outputs['report_path']}")
-=======
     print(f"  後處理統計報告:       {report_summary}")
->>>>>>> origin/main:【Process】/process.code/main.py
     print("=" * 70)
 
     return outputs
@@ -295,17 +273,14 @@ if __name__ == "__main__":
     parser.add_argument("--start", type=str, default="2024-05-10 12:00:00", help="搜尋起點時間 (UTC)")
     parser.add_argument("--end", type=str, default="2024-05-10 12:15:00", help="搜尋終點時間 (UTC)")
     parser.add_argument("--dates", nargs="+", type=str, default=None, help="批次執行指定日期清單 (例如 2024-10-03 2025-11-04 2025-05-14)")
-<<<<<<< HEAD:pipelines/process_main.py
-=======
     parser.add_argument("--monthly-start", type=str, default=None, help="批次連續月份起點 (YYYY-MM 或 YYYYMM，例如 2024-01)")
     parser.add_argument("--months", type=int, default=11, help="連續處理月數 (預設 11)")
     parser.add_argument("--day", type=int, default=15, help="每月目標日期 (預設 15，自動依當月天數截斷)")
->>>>>>> origin/main:【Process】/process.code/main.py
     parser.add_argument("--instrument", type=str, default="GONG", help="儀器名稱 (預設 GONG)")
     parser.add_argument("--patch-size", type=int, default=32, help="基礎方格邊長 (預設 32)")
     parser.add_argument("--stride", type=int, default=16, help="空間滑動步長 (預設 16, 達成 50%% 重疊)")
     parser.add_argument("--coherence-min", type=float, default=0.025, help="同調度篩選門檻 (預設 0.025)")
-    parser.add_argument("--export-dir", type=str, default=None, help="Process 輸出目錄 (預設 【Process】/process.export/{YYYYMMDD})")
+    parser.add_argument("--export-dir", type=str, default=None, help="Process 輸出目錄 (預設 outputs/process/{YYYYMMDD})")
     parser.add_argument("--no-refinement", action="store_true", help="不啟用 16px 自適應細分重算")
     parser.add_argument("--no-gui", action="store_true", help="不開啟互動圖形視窗 (純背景執行)")
     parser.add_argument("--no-upload", action="store_true", help="停用 Google Drive 自動上傳")

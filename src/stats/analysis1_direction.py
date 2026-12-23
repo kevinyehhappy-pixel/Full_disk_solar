@@ -18,17 +18,10 @@ plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicod
 plt.rcParams["axes.unicode_minus"] = False
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-<<<<<<<< HEAD:src/stats/analysis1_direction.py
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
 _DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.data")
 _DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.image")
 _DEFAULT_DIRECTION_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "direction_analysis")
-========
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
-_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.data")
-_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.image")
-_DEFAULT_DIRECTION_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "direction_analysis")
->>>>>>>> origin/main:src/stats/pipeline/analysis1_direction.py
 
 
 class LatitudeDirectionAnalyzer:
@@ -51,6 +44,7 @@ class LatitudeDirectionAnalyzer:
         :param latitude_width: 緯度區間寬度 (預設 10°，整除 180)
         """
         self.csv_path = csv_path
+        self._mirror_to_default_direction_dir = (result_dir is None and image_dir is None)
         self.result_dir = result_dir if result_dir is not None else _DEFAULT_RESULT_DIR
         self.image_dir = image_dir if image_dir is not None else _DEFAULT_IMAGE_DIR
         self.coherence_min = coherence_min
@@ -59,7 +53,8 @@ class LatitudeDirectionAnalyzer:
 
         os.makedirs(self.result_dir, exist_ok=True)
         os.makedirs(self.image_dir, exist_ok=True)
-        os.makedirs(_DEFAULT_DIRECTION_DIR, exist_ok=True)
+        if self._mirror_to_default_direction_dir:
+            os.makedirs(_DEFAULT_DIRECTION_DIR, exist_ok=True)
 
         self.base_name = os.path.splitext(os.path.basename(csv_path))[0].replace("_features", "")
         self.data = np.loadtxt(self.csv_path, delimiter=",", skiprows=1)
@@ -182,7 +177,14 @@ class LatitudeDirectionAnalyzer:
             "coherence_weighted_count",
         ]
 
-        for p in [csv_path_1, csv_path_compat, csv_path_dir]:
+        csv_targets = [csv_path_1, csv_path_compat]
+        summary_targets = [summary_path]
+        if getattr(self, "_mirror_to_default_direction_dir", False):
+            os.makedirs(_DEFAULT_DIRECTION_DIR, exist_ok=True)
+            csv_targets.append(csv_path_dir)
+            summary_targets.append(summary_path_dir)
+
+        for p in csv_targets:
             with open(p, "w", newline="", encoding="utf-8-sig") as f:
                 writer = csv.writer(f)
                 writer.writerow(header)
@@ -196,7 +198,7 @@ class LatitudeDirectionAnalyzer:
             f"緯度區間寬度: {res['latitude_bin_width']:g}°\n"
             f"角度區間寬度: {res['bin_width']:g}°\n"
         )
-        for sp in [summary_path, summary_path_dir]:
+        for sp in summary_targets:
             with open(sp, "w", encoding="utf-8") as f:
                 f.write(summary_text)
 
@@ -265,7 +267,12 @@ class LatitudeDirectionAnalyzer:
         png_path_compat = os.path.join(self.image_dir, f"{self.base_name}_direction_by_latitude.png")
         png_path_dir = os.path.join(_DEFAULT_DIRECTION_DIR, f"{self.base_name}_direction_by_latitude.png")
 
-        for p in [png_path_1, png_path_compat, png_path_dir]:
+        png_targets = [png_path_1, png_path_compat]
+        if getattr(self, "_mirror_to_default_direction_dir", False):
+            os.makedirs(_DEFAULT_DIRECTION_DIR, exist_ok=True)
+            png_targets.append(png_path_dir)
+
+        for p in png_targets:
             fig.savefig(p, dpi=160)
 
         print(f"[分析一 風花圖] 已儲存至: {png_path_1}")
@@ -299,6 +306,7 @@ def export_direction_histogram(
     temp_analyzer.latitude_width = latitude_width
     temp_analyzer.result_dir = output_dir
     temp_analyzer.image_dir = output_dir
+    temp_analyzer._mirror_to_default_direction_dir = False
 
     res = temp_analyzer.run_analysis()
     csv_p = temp_analyzer.export_csv(res)

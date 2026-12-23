@@ -17,9 +17,9 @@ import numpy as np
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
 _PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
-_PROCESS_CODE_DIR = os.path.join(_PROJECT_ROOT, "【Process】", "process.code")
-if _PROCESS_CODE_DIR not in sys.path:
-    sys.path.insert(0, _PROCESS_CODE_DIR)
+_PROCESSING_DIR = os.path.join(_PROJECT_ROOT, "src", "processing")
+if _PROCESSING_DIR not in sys.path:
+    sys.path.insert(0, _PROCESSING_DIR)
 
 from class3_analyze import SolarStructureTensorAnalyzer
 

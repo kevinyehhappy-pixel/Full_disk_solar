@@ -24,9 +24,9 @@ plt.rcParams["font.sans-serif"] = ["Microsoft JhengHei", "SimHei", "Arial Unicod
 plt.rcParams["axes.unicode_minus"] = False
 
 _CURRENT_DIR = os.path.dirname(os.path.abspath(__file__))
-_PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(_CURRENT_DIR)))
-_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.data")
-_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "【Analyze】", "analyze.export", "analyze.image")
+_PROJECT_ROOT = os.path.dirname(os.path.dirname(_CURRENT_DIR))
+_DEFAULT_RESULT_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.data")
+_DEFAULT_IMAGE_DIR = os.path.join(_PROJECT_ROOT, "outputs", "analyze", "analyze.image")
 
 
 class HemisphericAsymmetryAnalyzer:
@@ -46,10 +46,15 @@ class HemisphericAsymmetryAnalyzer:
 
         self.base_name = os.path.splitext(os.path.basename(csv_path))[0].replace("_features", "")
         self.data = np.loadtxt(self.csv_path, delimiter=",", skiprows=1)
+        if self.data.ndim == 1:
+            self.data = self.data.reshape(1, -1)
 
     @staticmethod
     def _axial_weighted_mean(thetas_deg: np.ndarray, weights: np.ndarray):
         """計算軸向數據 [0, 180) 之倍角加權平均走向角、赤道傾角與集中度"""
+        valid = np.isfinite(thetas_deg) & np.isfinite(weights) & (weights > 0)
+        thetas_deg = thetas_deg[valid]
+        weights = weights[valid]
         if len(thetas_deg) == 0 or np.sum(weights) == 0:
             return np.nan, np.nan, 0.0
         rad_2th = np.deg2rad(2.0 * thetas_deg)
@@ -297,7 +302,7 @@ class HemisphericAsymmetryAnalyzer:
 
 
 if __name__ == "__main__":
-    default_csv = os.path.join(_PROJECT_ROOT, "【Process】", "process.export", "process.data", "20240510120222Th_features.csv")
+    default_csv = os.path.join(_PROJECT_ROOT, "outputs", "process", "process.data", "20240510120222Th_features.csv")
     if not os.path.exists(default_csv):
         default_csv = "./export/20240510120222Th_features.csv"
     analyzer = HemisphericAsymmetryAnalyzer(default_csv)
