@@ -63,7 +63,7 @@ _CYCLE_PRESETS = {
 class RetrieverApp:
     def __init__(self, root: tk.Tk, default_cache_dir: str = _DEFAULT_CACHE_DIR):
         self.root = root
-        self.root.title("Solar Full-Disk FITS Retriever (Best / Time Series / Monthly Cycle + Google Drive)")
+        self.root.title("Solar Full-Disk FITS Retriever (Best / Time Series / Monthly & Weekly Cycle + Google Drive)")
         self.root.geometry("1280x830")
         self.root.minsize(1040, 700)
 
@@ -137,16 +137,16 @@ class RetrieverApp:
 
         mode_bar = ttk.Frame(mbox)
         mode_bar.grid(row=0, column=0, columnspan=2, sticky="ew", pady=(0, 4))
-        for val, label in (
+        for idx, (val, label) in enumerate((
             ("best", "Best Frame"),
             ("series", "Time Series"),
             ("monthly", "Monthly Cycle"),
             ("weekly", "Weekly Cycle"),
-        ):
+        )):
             ttk.Radiobutton(
                 mode_bar, text=label, value=val, variable=self.var_mode,
                 command=self._update_mode_controls
-            ).pack(side=tk.LEFT, padx=(0, 8))
+            ).grid(row=idx // 2, column=idx % 2, sticky="w", padx=(0, 12), pady=1)
 
         preset_row = ttk.Frame(mbox)
         preset_row.grid(row=1, column=0, columnspan=2, sticky="ew", pady=(0, 5))
@@ -180,7 +180,8 @@ class RetrieverApp:
         self.ent_cadence = ttk.Entry(mbox, textvariable=self.var_cadence)
         self.ent_cadence.grid(row=5, column=1, sticky="ew", pady=2)
 
-        ttk.Label(mbox, text="Monthly cands / ±days:").grid(row=6, column=0, sticky="w", pady=2, padx=(0, 6))
+        self.lbl_cand_mo = ttk.Label(mbox, text="Monthly cands / ±days:")
+        self.lbl_cand_mo.grid(row=6, column=0, sticky="w", pady=2, padx=(0, 6))
         monthly_sub = ttk.Frame(mbox)
         monthly_sub.grid(row=6, column=1, sticky="ew", pady=2)
         self.ent_cand_mo = ttk.Entry(monthly_sub, textvariable=self.var_cand_per_month, width=6)
@@ -307,6 +308,9 @@ class RetrieverApp:
     # ------------------------------------------------------------------
     def _update_mode_controls(self) -> None:
         mode = self.var_mode.get()
+        self.lbl_cand_mo.configure(
+            text="Weekly cands / ±days:" if mode == "weekly" else "Monthly cands / ±days:"
+        )
         if mode == "best":
             self.ent_max.configure(state=tk.NORMAL)
             self.ent_cadence.configure(state=tk.DISABLED)
@@ -503,7 +507,10 @@ class RetrieverApp:
     def _finish_manual_upload(self, summary: Dict[str, int], err: Optional[str]) -> None:
         self._running = False
         self.btn_fetch.configure(text="Retrieve & Screen FITS")
-        self.btn_upload_now.configure(state=tk.NORMAL if self._selected_reports else tk.DISABLED)
+        local_exists = any(os.path.isfile(r.fits_path) for r in self._selected_reports)
+        btn_state = tk.NORMAL if (self._selected_reports and local_exists) else tk.DISABLED
+        self.btn_upload_now.configure(state=btn_state)
+        self.btn_canny.configure(state=btn_state)
         self._refresh_table()
         if err:
             self.lbl_status.configure(text=f"Drive upload error: {err}")
@@ -589,6 +596,9 @@ class RetrieverApp:
     ) -> None:
         err_msg: Optional[str] = None
         folder_id: Optional[str] = None
+        upload_queue: Optional["queue.Queue[Optional[QualityReport]]"] = None
+        upload_thread: Optional[threading.Thread] = None
+        upload_errors: List[str] = []
 
         try:
             existing_drive_files = None
@@ -603,10 +613,6 @@ class RetrieverApp:
                     n_ex = len(existing_drive_files)
                     print(f"[Drive Check] Found {n_ex} existing file(s) in target Drive folder.")
                     self.root.after(0, lambda n=n_ex: self._set_progress(0, 1, f"Found {n} existing file(s) on Drive; will skip matching targets."))
-
-            upload_queue: Optional["queue.Queue[Optional[QualityReport]]"] = None
-            upload_thread: Optional[threading.Thread] = None
-            upload_errors: List[str] = []
 
             if auto_upload and folder_id and mode in ("monthly", "weekly", "series"):
                 upload_queue = queue.Queue()
@@ -688,6 +694,9 @@ class RetrieverApp:
                     on_passed_report=_upload_one if auto_upload else None,
                 )
 
+        except Exception as exc:
+            err_msg = str(exc)
+        finally:
             if upload_queue is not None and upload_thread is not None:
                 pending_up = upload_queue.qsize()
                 if pending_up > 0:
@@ -697,10 +706,8 @@ class RetrieverApp:
                     )
                 upload_queue.put(None)
                 upload_thread.join()
-                if upload_errors:
-                    err_msg = "Some Drive uploads failed:\n" + "\n".join(upload_errors[:10])
-        except Exception as exc:
-            err_msg = str(exc)
+            if upload_errors and err_msg is None:
+                err_msg = "Some Drive uploads failed:\n" + "\n".join(upload_errors[:10])
 
         self.root.after(
             0,
